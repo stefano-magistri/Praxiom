@@ -1,5 +1,9 @@
 using DottoressaIorio.Services.SqlLiteEncryption;
 using Microsoft.Data.Sqlite;
+using DottoressaIorio.Data;
+using DottoressaIorio.Services.Backup;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using SQLitePCL;
 using System.IO;
@@ -285,6 +289,97 @@ public class SqlLiteDbEncryptionServiceTests
         finally
         {
             DeleteDirectoryIfExists(tempDir);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public void EncryptedContexts_ReuseReleasedHandlesAndKeepConcurrentScopesSeparate()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            using var provider = new ServiceCollection()
+                .AddSqlLiteDbEncryption<ApplicationDbContext>("test;'key", root)
+                .BuildServiceProvider();
+            static SqliteConnection GetConnection(IServiceScope scope) =>
+                (SqliteConnection)scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                    .Database.GetDbConnection();
+
+            sqlite3? handle;
+            using (var initial = provider.CreateScope())
+            {
+                var connection = GetConnection(initial);
+                handle = connection.Handle;
+                Assert.NotNull(handle);
+                using var create = connection.CreateCommand();
+                create.CommandText = "CREATE TABLE sample (id INTEGER PRIMARY KEY)";
+                create.ExecuteNonQuery();
+            }
+
+            using var first = provider.CreateScope();
+            var reused = GetConnection(first);
+            Assert.Same(handle, reused.Handle);
+            using var second = provider.CreateScope();
+            var concurrent = GetConnection(second);
+            Assert.NotSame(reused.Handle, concurrent.Handle);
+            using (var transaction = reused.BeginTransaction())
+            {
+                using var insert = reused.CreateCommand();
+                insert.Transaction = transaction;
+                insert.CommandText = "INSERT INTO sample VALUES (1)";
+                insert.ExecuteNonQuery();
+                transaction.Rollback();
+            }
+            using var write = concurrent.CreateCommand();
+            write.CommandText = "INSERT INTO sample VALUES (1)";
+            Assert.Equal(1, write.ExecuteNonQuery());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public void EncryptedBackup_CanBeMovedAndRestoredAfterPoolShutdown()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var backup = Path.Combine(root, "backup.db");
+            var moved = Path.Combine(root, "restore.db");
+            const string key = "test-backup";
+            string database;
+            using (var service = new SqlLiteDbEncryptionService(key, root))
+            {
+                database = service.GetDatabasePath();
+                using var live = service.CreateContextConnection();
+                using var command = live.CreateCommand();
+                command.CommandText = "CREATE TABLE sample (id INTEGER); INSERT INTO sample VALUES (42)";
+                command.ExecuteNonQuery();
+                var factory = new SqliteBackupConnectionFactory(service);
+                using (var source = factory.CreateSourceConnection())
+                using (var destination = factory.CreateDestinationConnection(backup))
+                    source.BackupDatabase(destination);
+
+                File.Move(backup, moved);
+                command.CommandText = "DELETE FROM sample";
+                command.ExecuteNonQuery();
+            }
+
+            File.Move(moved, database, overwrite: true);
+            Assert.False(ReadAsciiHeader(database).StartsWith("SQLite format", StringComparison.Ordinal));
+            using var restarted = new SqlLiteDbEncryptionService(key, root);
+            using var restored = restarted.CreateContextConnection();
+            using var read = restored.CreateCommand();
+            read.CommandText = "SELECT id FROM sample";
+            Assert.Equal(42L, read.ExecuteScalar());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
         }
     }
 

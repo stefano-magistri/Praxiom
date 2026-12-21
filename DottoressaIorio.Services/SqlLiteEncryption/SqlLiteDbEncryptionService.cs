@@ -2,43 +2,71 @@ using Microsoft.Data.Sqlite;
 
 namespace DottoressaIorio.Services.SqlLiteEncryption;
 
-public class SqlLiteDbEncryptionService(string key, string? databaseRootPath = null)
+public sealed class SqlLiteDbEncryptionService(string? key, string? databaseRootPath = null) : IDisposable
 {
     private const string EncryptedDbPath = "app.db";
     private const string UnencryptedDbPath = "app_unencrypted.db";
-
-
-    /// <summary>
-    ///     Returns the *raw* connection string that EF Core will use.
-    ///     No PRAGMA applied here — this is for testing / debugging / DI config.
-    /// </summary>
-    public string GetConnectionString()
-    {
-        var builder = BuildConnectionStringBuilder(GetDatabasePath());
-        return builder.ToString();
-    }
+    private string? pooledConnectionString;
 
     /// <summary>
-    ///     Returns a ready-to-use SQLite connection.
-    ///     If _key is provided → SQLCipher encrypted DB (app.db)
-    ///     If _key is null/empty → normal SQLite DB (app_unencrypted.db)
+    ///     Returns the unpooled connection settings without the encryption key.
     /// </summary>
-    public SqliteConnection CreateConnection()
-    {
-        return CreateConnectionForPath(GetDatabasePath());
-    }
+    public string GetConnectionString() => UnpooledSettings(GetDatabasePath()).ToString();
+
+    /// <summary>
+    ///     Opens a dedicated connection for operations such as online backup.
+    /// </summary>
+    public SqliteConnection CreateConnection() => CreateConnectionForPath(GetDatabasePath());
 
     public SqliteConnection CreateConnectionForPath(string dbPath)
+        => OpenConnection(dbPath, UnpooledSettings(dbPath).ToString(), key);
+
+    // Only EF contexts lease pooled handles. Backup and restore files must be
+    // immediately movable after their connections close.
+    internal SqliteConnection CreateContextConnection()
+    {
+        if (string.IsNullOrWhiteSpace(key))
+            return CreateConnection();
+
+        // The provider keys each physical connection once and separates pools by password.
+        var path = GetDatabasePath();
+        var connectionString = LazyInitializer.EnsureInitialized(ref pooledConnectionString, () => new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Password = key,
+            Pooling = true
+        }.ToString());
+        return OpenConnection(path, connectionString, manualKey: null);
+    }
+
+    public void Dispose()
+    {
+        if (pooledConnectionString is null)
+            return;
+
+        using var pool = new SqliteConnection(pooledConnectionString);
+        SqliteConnection.ClearPool(pool);
+    }
+
+    private SqliteConnection OpenConnection(string dbPath, string connectionString, string? manualKey)
     {
         if (!string.IsNullOrWhiteSpace(key) && !File.Exists(dbPath))
             CreateEmptyEncryptedDatabase(dbPath, key);
 
-        var connection = new SqliteConnection(BuildConnectionStringBuilder(dbPath).ToString());
-        connection.Open();
-        if (!string.IsNullOrWhiteSpace(key))
-            ExecuteNonQuery(connection, $"PRAGMA key = '{EscapeSqlLiteral(key)}';");
-        EnsureReadable(connection);
-        return connection;
+        var connection = new SqliteConnection(connectionString);
+        try
+        {
+            connection.Open();
+            if (!string.IsNullOrWhiteSpace(manualKey))
+                ExecuteNonQuery(connection, $"PRAGMA key = '{EscapeSqlLiteral(manualKey)}';");
+            EnsureReadable(connection);
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     public string GetDatabasePath()
@@ -48,17 +76,8 @@ public class SqlLiteDbEncryptionService(string key, string? databaseRootPath = n
         return Path.Combine(rootPath, fileName);
     }
 
-    private SqliteConnectionStringBuilder BuildConnectionStringBuilder(string dbPath)
-    {
-        var builder = new SqliteConnectionStringBuilder
-        {
-            DataSource = dbPath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false
-        };
-
-        return builder;
-    }
+    private static SqliteConnectionStringBuilder UnpooledSettings(string dbPath) =>
+        new() { DataSource = dbPath, Pooling = false };
 
     private static void EnsureReadable(SqliteConnection connection)
     {
