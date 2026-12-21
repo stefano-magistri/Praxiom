@@ -15,13 +15,12 @@ public static class SqlLiteEncryptionExtensions
         string? databaseRootPath = null)
         where TContext : DbContext
     {
-        services.AddSingleton(new SqlLiteDbEncryptionService(encryptionKey, databaseRootPath));
+        services.AddSingleton(_ => new SqlLiteDbEncryptionService(encryptionKey, databaseRootPath));
 
         services.AddDbContext<TContext>((sp, options) =>
         {
             var encryption = sp.GetRequiredService<SqlLiteDbEncryptionService>();
-            var connection = encryption.CreateConnection();
-            options.UseSqlite(connection);
+            options.UseSqlite(encryption.CreateContextConnection(), contextOwnsConnection: true);
         });
 
         return services;
