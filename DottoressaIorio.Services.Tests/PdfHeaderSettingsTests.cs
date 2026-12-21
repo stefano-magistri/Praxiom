@@ -9,7 +9,7 @@ namespace DottoressaIorio.Services.Tests;
 public class PdfHeaderSettingsTests
 {
     [Fact]
-    public async Task BuildHeaderHtmlAsync_ShouldUseClinicSettingsRepositoryValues()
+    public async Task BuildHeaderAndFooterAsync_ShouldUseClinicSettingsRepositoryValues()
     {
         var repository = new Mock<IClinicSettingsRepository>();
         repository.Setup(x => x.GetAsync()).ReturnsAsync(new ClinicSettings
@@ -26,7 +26,8 @@ public class PdfHeaderSettingsTests
 
         var licenseService = new Mock<ILicenseService>();
         licenseService.Setup(x => x.InitializeAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-        var service = new PdfService(new PdfHtmlBuilder(), repository.Object, licenseService.Object);
+        await using var browser = new PdfBrowser();
+        var service = new PdfService(new PdfHtmlBuilder(), repository.Object, licenseService.Object, browser, PdfTemplates.Load());
         var therapy = new Therapy
         {
             Patient = new Patient
@@ -38,9 +39,10 @@ public class PdfHeaderSettingsTests
             Description = "Terapia"
         };
 
-        var templateRoot = Path.Combine(AppContext.BaseDirectory, "_pdf_therapy");
+        var (headerHtml, footerHtml) = await service.BuildHeaderAndFooterAsync(therapy);
 
-        var headerHtml = await service.BuildHeaderHtmlAsync(therapy, templateRoot);
+        repository.Verify(x => x.GetAsync(), Times.Once);
+        Assert.Contains("Footer Test", footerHtml, StringComparison.Ordinal);
 
         Assert.Contains("Dott. Test Repo", headerHtml, StringComparison.Ordinal);
         Assert.Contains("Medico Test", headerHtml, StringComparison.Ordinal);

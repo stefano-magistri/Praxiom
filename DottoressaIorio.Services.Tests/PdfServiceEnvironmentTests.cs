@@ -18,7 +18,7 @@ public class PdfServiceEnvironmentTests
             Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", null);
             Environment.SetEnvironmentVariable("HOME", @"C:\home");
 
-            var path = PdfService.GetDefaultPlaywrightBrowsersPath();
+            var path = PlaywrightLauncher.GetDefaultPlaywrightBrowsersPath();
 
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
@@ -50,7 +50,7 @@ public class PdfServiceEnvironmentTests
             Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", null);
             Environment.SetEnvironmentVariable("HOME", null);
 
-            var path = PdfService.GetDefaultPlaywrightBrowsersPath();
+            var path = PlaywrightLauncher.GetDefaultPlaywrightBrowsersPath();
 
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
@@ -82,7 +82,7 @@ public class PdfServiceEnvironmentTests
             Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", null);
             Environment.SetEnvironmentVariable("HOME", @"C:\home");
 
-            var path = PdfService.GetDefaultPlaywrightBrowsersPath();
+            var path = PlaywrightLauncher.GetDefaultPlaywrightBrowsersPath();
 
             Assert.Null(path);
         }
@@ -103,7 +103,7 @@ public class PdfServiceEnvironmentTests
         {
             Environment.SetEnvironmentVariable("PATH", @"C:\Windows\System32");
 
-            var command = PdfService.GetPlaywrightInstallCommand(@"C:\app");
+            var command = PlaywrightLauncher.GetPlaywrightInstallCommand(@"C:\app");
 
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {

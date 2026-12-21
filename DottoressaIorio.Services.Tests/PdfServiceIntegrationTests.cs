@@ -3,15 +3,15 @@ using DottoressaIorio.Repositories;
 using DottoressaIorio.Services.Licensing;
 using DottoressaIorio.Services.Pdf;
 using Moq;
-using Xunit.Abstractions;
+using UglyToad.PdfPig;
 
 namespace DottoressaIorio.Services.Tests;
 
-public class PdfServiceIntegrationTests(ITestOutputHelper testOutputHelper)
+public class PdfServiceIntegrationTests
 {
     [Fact]
     [Trait("Category", "Integration")]
-    public async Task GenerateRealPdf_ShouldCreatePdfFile()
+    public async Task GenerateTherapyPdfAsync_RendersMultiplePages()
     {
         // Arrange
         var builder = new PdfHtmlBuilder();
@@ -19,7 +19,8 @@ public class PdfServiceIntegrationTests(ITestOutputHelper testOutputHelper)
         repository.Setup(x => x.GetAsync()).ReturnsAsync(ClinicSettings.CreateDefault());
         var licenseService = new Mock<ILicenseService>();
         licenseService.Setup(x => x.InitializeAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-        var service = new PdfService(builder, repository.Object, licenseService.Object);
+        await using var browser = new PdfBrowser();
+        var service = new PdfService(builder, repository.Object, licenseService.Object, browser, PdfTemplates.Load());
 
         var therapy = new Therapy
         {
@@ -72,25 +73,58 @@ Faro dov nell san alle. Pur ali lievissimo sui affaticato incertezza visitatore 
 "
         };
 
-        string outputPath = Path.Combine(Path.GetTempPath(), "test_output.pdf");
-
-        if (File.Exists(outputPath))
-            File.Delete(outputPath);
-
-        // Act
         var pdfBytes = await service.GenerateTherapyPdfAsync(therapy);
+        using var document = PdfDocument.Open(pdfBytes);
+        Assert.True(document.NumberOfPages > 1);
+        Assert.Contains("John", document.GetPage(1).Text);
+        Assert.Empty((await browser.GetAsync()).Contexts);
+    }
 
-        // Assert
-        Assert.NotNull(pdfBytes);
-        Assert.True(pdfBytes.Length > 1000, "PDF should not be empty or too small");
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task ConcurrentPrints_ShareBrowserAndReleaseTheirContexts()
+    {
+        await using var owner = new PdfBrowser();
+        var browsers = await Task.WhenAll(owner.GetAsync(), owner.GetAsync());
+        Assert.Same(browsers[0], browsers[1]);
 
-        // Write PDF to inspect manually
-        await File.WriteAllBytesAsync(outputPath, pdfBytes);
+        var templates = PdfTemplates.Load();
+        async Task<byte[]> PrintAsync(string name)
+        {
+            var repository = new Mock<IClinicSettingsRepository>();
+            repository.Setup(x => x.GetAsync()).ReturnsAsync(ClinicSettings.CreateDefault());
+            var service = new PdfService(new PdfHtmlBuilder(), repository.Object,
+                Mock.Of<ILicenseService>(), owner, templates);
+            return await service.GenerateTherapyPdfAsync(new Therapy
+            {
+                Patient = new Patient { FirstName = name, LastName = "Test" },
+                Description = "Test"
+            });
+        }
 
-        Assert.True(File.Exists(outputPath), "PDF file was not created");
-        Assert.True(new FileInfo(outputPath).Length > 1000, "Generated PDF file is unexpectedly small");
+        var documents = await Task.WhenAll(PrintAsync("Anna"), PrintAsync("Marco"));
+        using var first = PdfDocument.Open(documents[0]);
+        using var second = PdfDocument.Open(documents[1]);
+        Assert.Contains("Anna", first.GetPage(1).Text);
+        Assert.DoesNotContain("Marco", first.GetPage(1).Text);
+        Assert.Contains("Marco", second.GetPage(1).Text);
+        Assert.DoesNotContain("Anna", second.GetPage(1).Text);
+        Assert.Same(browsers[0], await owner.GetAsync());
+        Assert.Empty(browsers[0].Contexts);
+    }
 
-        // For debugging
-        testOutputHelper.WriteLine($"PDF generated at: {outputPath}");
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task DisconnectedBrowser_IsReplacedAndClosedOnShutdown()
+    {
+        await using var owner = new PdfBrowser();
+        var original = await owner.GetAsync();
+        await original.CloseAsync();
+        var replacement = await owner.GetAsync();
+        Assert.NotSame(original, replacement);
+        Assert.True(replacement.IsConnected);
+        await owner.DisposeAsync();
+        Assert.False(replacement.IsConnected);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => owner.GetAsync());
     }
 }
