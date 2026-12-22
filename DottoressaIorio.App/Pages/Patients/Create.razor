@@ -10,26 +10,27 @@
     <DataAnnotationsValidator/>
     <ValidationWarningAlert Message="@warningMessage"/>
     <TrialExpiredAlert/>
+    <h2>Dati anagrafici</h2>
     <div class="row g-3 patient-form-grid">
         <div class="col-12 col-lg-6">
             <label for="FirstName">Nome:*</label>
-            <input id="FirstName" type="text" class="form-control" @bind="model.FirstName" autocomplete="off"/>
-            <ValidationMessage For="@(() => model.FirstName)"/>
+            <input aria-required="true" id="FirstName" aria-describedby="FirstName-errors" type="text" class="form-control" @bind="model.FirstName" autocomplete="off"/>
+            <div id="FirstName-errors" aria-live="polite"><ValidationMessage For="@(() => model.FirstName)"/></div>
         </div>
         <div class="col-12 col-lg-6">
             <label for="LastName">Cognome:*</label>
-            <input id="LastName" type="text" class="form-control" @bind="model.LastName" autocomplete="off">
-            <ValidationMessage For="@(() => model.LastName)"/>
+            <input aria-required="true" id="LastName" aria-describedby="LastName-errors" type="text" class="form-control" @bind="model.LastName" autocomplete="off">
+            <div id="LastName-errors" aria-live="polite"><ValidationMessage For="@(() => model.LastName)"/></div>
         </div>
         <div class="col-12 col-lg-6">
             <label for="DateOfBirth">Data di Nascita (es: 31/12/1979):*</label>
-            <input id="DateOfBirth" type="date" class="form-control" @bind="model.DateOfBirth" autocomplete="off"/>
-            <ValidationMessage For="@(() => model.DateOfBirth)"/>
+            <input aria-required="true" id="DateOfBirth" aria-describedby="DateOfBirth-errors" type="date" class="form-control" @bind="model.DateOfBirth" autocomplete="off"/>
+            <div id="DateOfBirth-errors" aria-live="polite"><ValidationMessage For="@(() => model.DateOfBirth)"/></div>
         </div>
         <div class="col-12 col-lg-6">
             <label for="Email">Indirizzo email:</label>
-            <input id="Email" type="email" class="form-control" @bind="model.Email" placeholder="name@example.com" autocomplete="off"/>
-            <ValidationMessage For="@(() => model.Email)"/>
+            <input id="Email" aria-describedby="Email-errors" type="email" class="form-control" @bind="model.Email" placeholder="name@example.com" autocomplete="off"/>
+            <div id="Email-errors" aria-live="polite"><ValidationMessage For="@(() => model.Email)"/></div>
         </div>
         @if (showAdditionalFields)
         {
@@ -50,8 +51,8 @@
                 <InputText id="PlaceOfBirth" @bind-Value="model.PlaceOfBirth" class="form-control" autocomplete="off"/>
             </div>
             <div class="col-12 col-lg-6">
-                <label>Sesso:</label>
-                <div class="patient-gender-group">
+                <span id="gender-label">Sesso:</span>
+                <div class="patient-gender-group" role="radiogroup" aria-labelledby="gender-label">
                     <div class="form-check form-check-inline">
                         <input id="GenderMale" type="radio" checked="@(model.Gender == "Maschio")"
                                name="Gender" @onchange="@(() => model.Gender = "Maschio")"/>
@@ -71,8 +72,8 @@
             </div>
             <div class="col-12 col-lg-6">
                 <label for="PhoneNumber">Numero di telefono:</label>
-                <input id="PhoneNumber" type="tel" class="form-control" @bind="model.PhoneNumber">
-                <ValidationMessage For="@(() => model.PhoneNumber)"/>
+                <input id="PhoneNumber" aria-describedby="PhoneNumber-errors" type="tel" class="form-control" @bind="model.PhoneNumber">
+                <div id="PhoneNumber-errors" aria-live="polite"><ValidationMessage For="@(() => model.PhoneNumber)"/></div>
             </div>
             <div class="col-12">
                 <label for="Notes">Note:</label>
@@ -82,6 +83,7 @@
     </div>
     <button type="button"
             class="btn btn-link patient-more-fields-toggle"
+            aria-expanded="@(showAdditionalFields ? "true" : "false")"
             @onclick="ToggleAdditionalFields">
         @(showAdditionalFields ? "Nascondi altri dati" : "Aggiungi altri dati")
     </button>

@@ -1,9 +1,9 @@
 @inherits PaginationBase
 
-<nav aria-label="Patients Pagination">
+<nav aria-label="Paginazione">
     <ul class="pagination d-flex flex-wrap gap-1">
         <li class="page-item @(IsPreviousDisabled ? "disabled" : string.Empty)">
-            <button class="page-link" type="button" data-testid="pagination-prev" @onclick="PreviousPageAsync" disabled="@IsPreviousDisabled">
+            <button class="page-link" type="button" aria-label="Pagina precedente" data-testid="pagination-prev" @onclick="PreviousPageAsync" disabled="@IsPreviousDisabled">
                 <span class="oi oi-caret-left px-1" aria-hidden="true"></span>
             </button>
         </li>
@@ -25,6 +25,7 @@
             {
                 <li class="page-item">
                     <button class="page-link" type="button"
+                            aria-label="Pagina @item.PageNumber"
                             @onclick="() => SelectPageAsync(item.PageNumber!.Value)">
                         @item.PageNumber
                     </button>
@@ -32,7 +33,7 @@
             }
         }
         <li class="page-item @(IsNextDisabled ? "disabled" : string.Empty)">
-            <button class="page-link" type="button" data-testid="pagination-next" @onclick="NextPageAsync" disabled="@IsNextDisabled">
+            <button class="page-link" type="button" aria-label="Pagina successiva" data-testid="pagination-next" @onclick="NextPageAsync" disabled="@IsNextDisabled">
                 <span class="oi oi-caret-right px-1" aria-hidden="true"></span>
             </button>
         </li>

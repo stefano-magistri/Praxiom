@@ -5,46 +5,42 @@
 {
     <div class="card patient-context-card mb-4">
         <div class="card-body p-4">
-            @if (UseCompactSummary && !isDetailsExpanded)
+            @if (ShowHeaderName || UseCompactSummary)
             {
-                <div class="patient-context-compact" data-testid="patient-context-compact">
+                <div class="patient-context-compact" data-testid="@(UseCompactSummary && !isDetailsExpanded ? "patient-context-compact" : null)">
+                    <span class="initial" aria-hidden="true">@(Patient.FirstName?.FirstOrDefault())@(Patient.LastName?.FirstOrDefault())</span>
                     <div class="patient-context-compact-main">
-                        <div class="patient-context-heading patient-context-heading-compact">@FormatDisplayName(Patient)</div>
-                        <div class="patient-context-compact-meta" data-testid="patient-context-summary">
-                            @BuildCompactSummary(Patient)
-                        </div>
+                        @if (PageHeading is not null)
+                        {
+                            <PageHeader Title="@PageHeading"/>
+                        }
+                        else
+                        {
+                            <div class="patient-context-heading">@FormatDisplayName(Patient)</div>
+                        }
+                        @if (UseCompactSummary && !isDetailsExpanded)
+                        {
+                            <div class="patient-context-compact-meta" data-testid="patient-context-summary">
+                                @BuildCompactSummary(Patient)
+                            </div>
+                        }
                     </div>
-                    <button type="button"
-                            class="btn btn-link patient-context-toggle"
-                            data-testid="patient-context-toggle"
-                            aria-expanded="@(isDetailsExpanded ? "true" : "false")"
-                            aria-controls="patient-context-details"
-                            @onclick="ToggleDetails">
-                        Mostra dettagli
-                    </button>
-                </div>
-            }
-            else
-            {
-                @if (ShowHeaderName || UseCompactSummary)
-                {
-                    <div class="patient-context-heading">@FormatDisplayName(Patient)</div>
-                }
-
-                @if (UseCompactSummary)
-                {
-                    <div class="patient-context-toolbar">
+                    @if (UseCompactSummary)
+                    {
                         <button type="button"
                                 class="btn btn-link patient-context-toggle"
                                 data-testid="patient-context-toggle"
                                 aria-expanded="@(isDetailsExpanded ? "true" : "false")"
-                                aria-controls="patient-context-details"
+                                aria-controls="@(isDetailsExpanded ? "patient-context-details" : null)"
                                 @onclick="ToggleDetails">
-                            Nascondi dettagli
+                            @(isDetailsExpanded ? "Nascondi dettagli" : "Mostra dettagli")
                         </button>
-                    </div>
-                }
-
+                    }
+                    @Actions
+                </div>
+            }
+            @if (!UseCompactSummary || isDetailsExpanded)
+            {
                 <div id="patient-context-details" data-testid="patient-context-details">
                     <div class="row g-4">
                         <div class="col-12 col-lg-6">
@@ -129,6 +125,8 @@
     [Parameter] public Patient? Patient { get; set; }
     [Parameter] public bool ShowHeaderName { get; set; }
     [Parameter] public bool UseCompactSummary { get; set; }
+    [Parameter] public string? PageHeading { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
     private bool isNotesExpanded;
     private bool isDetailsExpanded = true;
     private bool showNotesToggle;

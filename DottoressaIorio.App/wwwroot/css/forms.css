@@ -1,0 +1,123 @@
+.needs-validation {
+    max-width: 980px;
+    padding: var(--panel-padding);
+    --field-space: 20px;
+}
+.needs-validation .row + .row { margin-top: var(--field-space); }
+.patient-form-grid, .patient-context-card .row:not(dl) {
+    display: grid;
+    gap: var(--field-space, 20px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.patient-form-grid > :not(.col-lg-6) { grid-column: 1 / -1; }
+.needs-validation label, .form-label, legend, #gender-label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+    color: var(--ink);
+    font-size: var(--small);
+}
+input:not([type=radio]), select, textarea {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    border: var(--control-border);
+    padding: 9px 12px;
+    border-radius: var(--control-radius);
+    caret-color: var(--ink);
+    color-scheme: inherit;
+}
+input, textarea, select, option, .ql-editor {
+    background-color: var(--surface);
+    color: var(--text);
+    accent-color: var(--blue);
+}
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+input:autofill {
+    box-shadow: 0 0 0 1000px var(--surface) inset;
+    -webkit-text-fill-color: var(--text);
+}
+textarea { resize: vertical; }
+.needs-validation [readonly] { cursor: default; background-color: var(--subtle); }
+.needs-validation :is(.invalid, [aria-invalid=true], :is(input,textarea):has(+ div .validation-message)) {
+    border: 2px solid var(--danger);
+}
+.validation-message, .therapy-description-help { font-size: var(--small); margin-top: 6px; }
+.validation-message { color: var(--danger); }
+.form-actions, .therapy-editor-actions, .dialog-actions, .patient-gender-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--gap);
+}
+.form-actions, .dialog-actions { justify-content: flex-end; }
+.form-actions {
+    background: var(--subtle);
+    border-top: var(--border);
+    border-radius: 0 0 12px 12px;
+    padding: var(--space) var(--panel-padding);
+    margin: 24px calc(-1 * var(--panel-padding)) calc(-1 * var(--panel-padding));
+}
+.patient-more-fields-toggle { margin-top: var(--space); }
+.theme-section { max-width: 980px; margin-bottom: 22px; }
+.theme-section fieldset { padding: 0; border: none; margin: 0; min-width: 0; }
+.theme-section label, .form-check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap);
+    min-height: 44px;
+    margin: 0 6px 6px 0;
+    cursor: pointer;
+}
+.theme-section label { border: var(--control-border); border-radius: 8px; padding: 8px 12px; }
+.theme-section label:has(:checked) {
+    background: var(--accent-soft);
+    border: 2px solid var(--focus);
+    padding: 7px 11px;
+}
+input[type=radio] { width: 18px; height: 18px; margin: 0; }
+.form-check label { margin: 0; cursor: pointer; }
+.theme-section p { font-size: var(--small); margin: 6px 0 0; }
+.settings-license-status-value { font-weight: 600; }
+.settings-form .patients-card { background: var(--subtle); }
+
+.minimal-rich-text-editor {
+    border: var(--control-border);
+    border-radius: var(--control-radius);
+}
+.minimal-rich-text-editor .ql-snow {
+    font: inherit;
+    border: 0;
+    color: var(--ink);
+}
+.minimal-rich-text-editor .ql-toolbar {
+    background: var(--subtle);
+    border-bottom: var(--border);
+    border-radius: 8px 8px 0 0;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.minimal-rich-text-editor .ql-toolbar button {
+    width: 38px;
+    height: 38px;
+    padding: 8px;
+    border-radius: 6px;
+}
+.minimal-rich-text-editor .ql-toolbar button:is(:hover,.ql-active) { background: var(--accent-soft); }
+.minimal-rich-text-editor .ql-toolbar button:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.minimal-rich-text-editor .ql-snow button .ql-stroke { stroke: var(--ink) !important; }
+.minimal-rich-text-editor .ql-snow button .ql-fill { fill: var(--ink) !important; }
+.minimal-rich-text-editor .ql-editor {
+    min-height: 210px;
+    line-height: 1.6;
+    border-radius: 0 0 8px 8px;
+    overflow-wrap: anywhere;
+}
+.minimal-rich-text-editor .ql-editor.ql-blank::before { color: var(--muted); }
+.minimal-rich-text-editor:has(~ div .validation-message) { border: 2px solid var(--danger); }
+.minimal-rich-text-editor .ql-editor:focus { outline: 3px solid var(--focus); outline-offset: -3px; }
+@media (max-width: 900px) {
+    .patient-form-grid, .patient-context-card .row:not(dl) { grid-template-columns: minmax(0, 1fr); }
+}
