@@ -196,6 +196,13 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         await Expect(page.GetByRole(AriaRole.Dialog)).ToContainTextAsync(
             "Sostituire il testo esistente oppure aggiungerlo?");
 
+        await Expect(page.GetByRole(AriaRole.Dialog).Locator("[data-cancel]")).ToBeFocusedAsync();
+        await page.Keyboard.PressAsync("Escape");
+        await Expect(page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
+        await Expect(page.Locator("#TemplateId")).ToBeFocusedAsync();
+        await Expect(page.Locator("#TemplateId option:checked")).ToHaveTextAsync(firstTemplateTitle);
+
+        await page.Locator("#TemplateId").SelectOptionAsync(new SelectOptionValue { Label = secondTemplateTitle });
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Annulla" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
         await Expect(page.Locator("#TemplateId option:checked")).ToHaveTextAsync(firstTemplateTitle);

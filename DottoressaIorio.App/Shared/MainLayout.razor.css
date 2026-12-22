@@ -1,0 +1,63 @@
+.app-shell {
+    display: grid;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    min-height: 100dvh;
+}
+.workspace { min-width: 0; position: relative; }
+#menu { display: none; }
+.app-main { padding: 32px; max-width: 1450px; margin: auto; }
+.skip-link {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 99;
+    background: var(--surface);
+    padding: 10px 15px;
+    border-radius: var(--control-radius);
+    transform: translateY(-160%);
+}
+.skip-link:focus { transform: none; }
+@media (max-width: 1050px) {
+    .app-shell { --sidebar-width: 220px; }
+    .app-main { padding: 24px; }
+}
+@media (min-width: 750.01px) {
+    .compact .app-shell { --sidebar-width: var(--sidebar-small); }
+}
+@media (max-width: 750px) {
+    .app-shell { display: block; }
+    .app-main { padding: 20px 14px; }
+    #menu {
+        position: absolute;
+        top: 20px;
+        left: 14px;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        background: var(--surface);
+        color: var(--ink);
+        border: var(--control-border);
+        border-radius: var(--control-radius);
+    }
+    .app-main ::deep > .page-title:first-child,
+    .app-main ::deep > .page-heading:first-child > div:first-child {
+        padding-left: 52px;
+        min-height: 42px;
+        display: grid;
+        align-content: center;
+    }
+    .app-main ::deep > .patient-detail-summary:first-child .patient-context-compact-main {
+        padding-left: 44px;
+        min-height: 42px;
+    }
+    .app-main ::deep > .patient-detail-summary:first-child .initial { display: none; }
+    .workspace:has(.patient-detail-summary:first-child) #menu { top: 37px; left: 25px; }
+    .app-main > .trial-shell-banner:first-child { margin-left: 52px; min-height: 42px; }
+}
+@media print {
+    #menu, .skip-link { display: none; }
+    .app-shell { display: block; }
+    .app-main { padding: 0; }
+}

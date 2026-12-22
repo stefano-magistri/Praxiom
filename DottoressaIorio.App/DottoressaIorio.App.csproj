@@ -57,10 +57,6 @@
 	    <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
 	  </Content>
 	</ItemGroup>
-	<ItemGroup>
-	  <None Include="wwwroot\js\bootstrap\bootstrap.bundle.min.js" />
-	  <None Include="wwwroot\js\bootstrap\bootstrap.bundle.min.js.map" />
-	</ItemGroup>
 
 	<ItemGroup>
 	  <ProjectReference Include="..\DottoressaIorio.Models\DottoressaIorio.Models.csproj" />

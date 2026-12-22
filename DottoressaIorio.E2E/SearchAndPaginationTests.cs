@@ -61,7 +61,7 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
         await WaitForInteractiveReadyAsync(page);
         await FillLiveFieldAsync(page.Locator("#search"), prefix);
 
-        var pagination = page.Locator("nav[aria-label='Patients Pagination']").First;
+        var pagination = page.Locator("nav[aria-label='Paginazione']").First;
         var prevButton = pagination.GetByTestId("pagination-prev");
         var nextButton = pagination.GetByTestId("pagination-next");
 
@@ -101,7 +101,7 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
         await Expect(page.Locator("table tbody tr").First).ToBeVisibleAsync();
         await FillLiveFieldAsync(page.Locator("#templateSearch"), prefix);
 
-        var pagination = page.Locator("nav[aria-label='Patients Pagination']").First;
+        var pagination = page.Locator("nav[aria-label='Paginazione']").First;
         var pageTwoButton = pagination.Locator("//button[contains(@class,'page-link') and normalize-space()='2']").First;
         await Expect(pageTwoButton).ToBeVisibleAsync();
         await pageTwoButton.ClickAsync();

@@ -1,9 +1,10 @@
-<div class="mb-3">
+<div class="search">
     @if (!string.IsNullOrEmpty(Label))
     {        
         <label for="@Id" class="form-label">@Label</label>
     }
-    <input id="@Id"
+    <span class="oi oi-search" aria-hidden="true"></span>
+    <input aria-label="@(string.IsNullOrEmpty(Label) ? Placeholder : Label)" id="@Id"
            name="@Name"
            type="text"
            class="form-control"

@@ -1,9 +1,11 @@
 @inject IWebHostEnvironment Environment
 <AuthorizeView>
-    <div class="px-4 auth-shell" data-testid="user-greeting">
+    @{ var displayName = FormatDisplayName(context.User.Identity?.Name); }
+    <div class="auth-shell" title="Accesso: @displayName" data-testid="user-greeting">
+        <span class="avatar" aria-hidden="true">@displayName.FirstOrDefault().ToString().ToUpperInvariant()</span>
         <div class="auth">
             <span class="auth-label">Accesso</span>
-            <span class="auth-name">@FormatDisplayName(context.User.Identity?.Name)</span>
+            <span class="auth-name">@displayName</span>
         </div>
         @if (!Environment.IsProduction())
         {

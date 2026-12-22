@@ -1,8 +1,3 @@
-window.jsLoadFeather = () => {
-    'use strict'
-    feather.replace({ 'aria-hidden': 'true' });
-}
-
 window._pdfTabs = window._pdfTabs || {};
 
 window.jsPreparePdfTab = () => {
@@ -54,15 +49,6 @@ window.jsSaveAsFile = (tabId, filename, byteBase64) => {
 
     if (tabId) {
         delete window._pdfTabs[tabId];
-    }
-}
-
-window.jsCloseNavbar = () => {
-    // Close the navbar using the Collapse API
-    var sidebar = document.getElementById('sidebarMenu');
-    if (sidebar.classList.contains('show')) {
-        var bootstrapCollapse = new bootstrap.Collapse(sidebar);
-        bootstrapCollapse.hide();
     }
 }
 
@@ -156,6 +142,15 @@ window.dottoressaRichText = (() => {
                 }
             });
 
+            quill.root.setAttribute('role', 'textbox');
+            quill.root.setAttribute('aria-multiline', 'true');
+            quill.root.setAttribute('aria-label', editorElement.dataset.editorLabel);
+            const field = editorElement.closest('[data-html-editor-input-id]').dataset.htmlEditorInputId;
+            quill.root.setAttribute('aria-describedby', field + '-help ' + field + '-errors');
+            // Leave Tab to the browser so the editor is not a keyboard trap.
+            quill.root.addEventListener('keydown', event => {
+                if (event.key === 'Tab') event.stopImmediatePropagation();
+            }, true);
             setEditorValue(quill, initialValue);
             quill.on('text-change', (_, __, source) => {
                 if (source !== 'user') {

@@ -11,8 +11,8 @@
     <div class="row g-3">
         <div class="col-12">
             <label for="Title">Titolo:</label>
-            <InputText id="Title" @bind-Value="model.Title" class="form-control" autocomplete="off"/>
-            <ValidationMessage For="@(() => model.Title)"/>
+            <InputText id="Title" aria-describedby="Title-errors" @bind-Value="model.Title" class="form-control" autocomplete="off"/>
+            <div id="Title-errors" aria-live="polite"><ValidationMessage For="@(() => model.Title)"/></div>
         </div>
     </div>
     <TherapyDescriptionField Label="Descrizione:"

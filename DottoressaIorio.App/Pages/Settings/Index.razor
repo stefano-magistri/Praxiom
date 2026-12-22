@@ -3,7 +3,19 @@
 @inject DottoressaIorio.Shared.State.ClinicSettingsState clinicSettingsState
 @inject ILicenseService licenseService
 
+@inject IJSRuntime AppearanceJs
 <PageHeader Title="Impostazioni"/>
+
+<section class="card theme-section">
+    <h2>Aspetto</h2>
+    <fieldset>
+        <legend>Tema dell’interfaccia</legend>
+        <label><input type="radio" name="appearance" value="system"/><span class="oi oi-monitor" aria-hidden="true"></span>Sistema</label>
+        <label><input type="radio" name="appearance" value="light"/><span class="oi oi-sun" aria-hidden="true"></span>Chiaro</label>
+        <label><input type="radio" name="appearance" value="dark"/><span class="oi oi-moon" aria-hidden="true"></span>Scuro</label>
+    </fieldset>
+    <p class="text-muted">Il tema Sistema segue le preferenze del dispositivo. La scelta viene ricordata su questo browser.</p>
+</section>
 
 @if (model is null)
 {
@@ -47,50 +59,50 @@ else
         <div class="row g-3">
             <div class="col-12">
                 <label for="DoctorName" class="form-label">Nome medico</label>
-                <InputText id="DoctorName" @bind-Value="model.DoctorName" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)" aria-readonly="@(!isEditMode)"/>
+                <InputText id="DoctorName" @bind-Value="model.DoctorName" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)"/>
             </div>
         </div>
         <div class="row g-3">
             <div class="col-12">
                 <label for="DoctorTitle" class="form-label">Titolo professionale</label>
-                <InputText id="DoctorTitle" @bind-Value="model.DoctorTitle" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)" aria-readonly="@(!isEditMode)"/>
+                <InputText id="DoctorTitle" @bind-Value="model.DoctorTitle" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)"/>
             </div>
         </div>
         <div class="row g-3">
             <div class="col-12">
                 <label for="Specialization" class="form-label">Specializzazione</label>
-                <InputText id="Specialization" @bind-Value="model.Specialization" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)" aria-readonly="@(!isEditMode)"/>
+                <InputText id="Specialization" @bind-Value="model.Specialization" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)"/>
             </div>
         </div>
         <div class="row g-3">
             <div class="col-12">
                 <label for="ClinicName" class="form-label">Nome studio</label>
-                <InputText id="ClinicName" @bind-Value="model.ClinicName" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)" aria-readonly="@(!isEditMode)"/>
+                <InputText id="ClinicName" @bind-Value="model.ClinicName" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)"/>
             </div>
         </div>
         <div class="row g-3">
             <div class="col-12">
                 <label for="Address" class="form-label">Indirizzo</label>
-                <InputTextArea id="Address" @bind-Value="model.Address" class="@GetFieldClass()" rows="2" readonly="@(!isEditMode)" aria-readonly="@(!isEditMode)"/>
+                <InputTextArea id="Address" @bind-Value="model.Address" class="@GetFieldClass()" rows="2" readonly="@(!isEditMode)"/>
             </div>
         </div>
         <div class="row g-3">
             <div class="col-12">
                 <label for="Phone" class="form-label">Telefono</label>
-                <InputText id="Phone" @bind-Value="model.Phone" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)" aria-readonly="@(!isEditMode)"/>
+                <InputText id="Phone" @bind-Value="model.Phone" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)"/>
             </div>
         </div>
         <div class="row g-3">
             <div class="col-12">
                 <label for="Email" class="form-label">Email</label>
-                <InputText id="Email" @bind-Value="model.Email" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)" aria-readonly="@(!isEditMode)"/>
-                <ValidationMessage For="@(() => model.Email)"/>
+                <InputText id="Email" aria-describedby="Email-errors" @bind-Value="model.Email" class="@GetFieldClass()" autocomplete="off" readonly="@(!isEditMode)"/>
+                <div id="Email-errors" aria-live="polite"><ValidationMessage For="@(() => model.Email)"/></div>
             </div>
         </div>
         <div class="row g-3">
             <div class="col-12">
                 <label for="FooterText" class="form-label">Piè di pagina PDF</label>
-                <InputTextArea id="FooterText" @bind-Value="model.FooterText" class="@GetFieldClass()" rows="3" readonly="@(!isEditMode)" aria-readonly="@(!isEditMode)"/>
+                <InputTextArea id="FooterText" @bind-Value="model.FooterText" class="@GetFieldClass()" rows="3" readonly="@(!isEditMode)"/>
             </div>
         </div>
         <FormActionSection>
@@ -108,6 +120,11 @@ else
 }
 
 @code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await AppearanceJs.InvokeVoidAsync("praxiom.syncTheme");
+    }
+
     private DottoressaIorio.Models.ClinicSettings? model;
     private DottoressaIorio.Models.ClinicSettings? originalModel;
     private string warningMessage = string.Empty;

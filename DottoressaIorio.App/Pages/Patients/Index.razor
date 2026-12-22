@@ -2,7 +2,46 @@
 @page "/"
 @inherits PatientsBase
 
-<PageHeader Title="Pazienti"/>
+<div class="page-heading">
+    <div>
+        <PageHeader Title="Pazienti"/>
+        <p class="text-muted">Rubrica dei pazienti dello studio</p>
+    </div>
+    <div class="patients-toolbar-actions">
+        @if (DisplayedPatients?.Count > 0)
+        {
+            <button class="btn btn-outline-primary patients-export-button"
+                    data-testid="export-csv-link"
+                    type="button"
+                    title="Esporta CSV con i filtri attivi."
+                    aria-label="Esporta CSV"
+                    @onclick="ExportCsvAsync">
+                <span class="oi oi-data-transfer-download px-1" aria-hidden="true"></span>Esporta CSV
+            </button>
+        }
+        @if (LicenseService.IsTrialExpired)
+        {
+            <button class="btn btn-primary"
+                    data-testid="create-patient-page-link"
+                    type="button"
+                    title="Nuovo Paziente"
+                    aria-label="Nuovo Paziente"
+                    disabled>
+                <span class="oi oi-plus px-1" aria-hidden="true"></span>Nuovo Paziente
+            </button>
+        }
+        else
+        {
+            <a class="btn btn-primary"
+               data-testid="create-patient-page-link"
+               href="/create-patient"
+               title="Nuovo Paziente"
+               aria-label="Nuovo Paziente">
+                <span class="oi oi-plus px-1" aria-hidden="true"></span>Nuovo Paziente
+            </a>
+        }
+    </div>
+</div>
 
 <div class="card patients-card" data-testid="patients-page">
     <div class="card-body p-4">
@@ -15,29 +54,7 @@
                            AutoFocus="true"
                            Placeholder="Cerca paziente per nome o cognome..."/>
             </div>
-            <div class="patients-toolbar-actions">
-                @if (LicenseService.IsTrialExpired)
-                {
-                    <button class="btn btn-primary"
-                            data-testid="create-patient-page-link"
-                            type="button"
-                            title="Nuovo Paziente"
-                            aria-label="Nuovo Paziente"
-                            disabled>
-                        <span class="oi oi-plus px-1" aria-hidden="true"></span>Nuovo Paziente
-                    </button>
-                }
-                else
-                {
-                    <a class="btn btn-primary"
-                       data-testid="create-patient-page-link"
-                       href="/create-patient"
-                       title="Nuovo Paziente"
-                       aria-label="Nuovo Paziente">
-                        <span class="oi oi-plus px-1" aria-hidden="true"></span>Nuovo Paziente
-                    </a>
-                }
-            </div>
+            <span class="text-muted" aria-live="polite">@FilteredPatients?.Count pazienti</span>
         </div>
 
         @if (!string.IsNullOrWhiteSpace(CreationInlineMessage))
@@ -66,13 +83,13 @@
             }
 
             <div class="table-responsive patients-table-wrapper">
-                <table class="table table-sm table-hover align-middle mb-0 patients-table">
+                <table class="patients-table">
                     <thead>
                     <tr>
-                        <th>Paziente</th>
-                        <th>Età</th>
-                        <th>ULTIMA VISITA</th>
-                        <th class="text-end">Azioni</th>
+                        <th scope="col">Paziente</th>
+                        <th scope="col">Età</th>
+                        <th scope="col">Ultima visita</th>
+                        <th scope="col" class="text-end">Azioni</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -81,10 +98,10 @@
                         <tr class="patient-row"
                             @onclick="() => NavigateToPatient(patient.PatientId)"
                             tabindex="0"
-                            role="link"
                             @onkeydown="args => HandlePatientRowKeyDown(args, patient.PatientId)">
                             <td>
-                                <a class="patient-link" href="/patient/@patient.PatientId/">@patient.Title @FormatPatientDisplayName(patient.FirstName, patient.LastName)</a>
+                                <span class="initial" aria-hidden="true">@(patient.FirstName?.FirstOrDefault())@(patient.LastName?.FirstOrDefault())</span>
+                                <a class="patient-link" @onkeydown:stopPropagation="true" href="/patient/@patient.PatientId/">@patient.Title @FormatPatientDisplayName(patient.FirstName, patient.LastName)</a>
                             </td>
                             <td>
                                 @{
@@ -110,14 +127,14 @@
                                     <small class="text-muted d-block patient-last-visit-relative">(@DateFormatting.ToRelativeItalian(lastVisit))</small>
                                 }
                             </td>
-                            <td class="text-end" @onclick:stopPropagation="true">
+                            <td class="text-end" @onkeydown:stopPropagation="true" @onclick:stopPropagation="true">
                                 <div class="patient-row-actions">
                                     <a class="btn btn-primary"
                                        href="@(!LicenseService.IsTrialExpired ? $"/patient/{patient.PatientId}/create-therapy/" : null)"
                                        title="Nuova terapia"
                                        aria-label="Nuova terapia"
                                        @onclick:preventDefault="LicenseService.IsTrialExpired"
-                                       aria-disabled="@LicenseService.IsTrialExpired">
+                                       aria-disabled="@(LicenseService.IsTrialExpired ? "true" : null)">
                                         <span class="oi oi-document px-1" aria-hidden="true"></span>Nuova terapia
                                     </a>
                                     <ActionButton ButtonClass="outline-secondary patient-row-action-compact"
@@ -148,19 +165,6 @@
                             NextPage="NextPage"/>
             }
 
-            <div class="patients-utility-row">
-                <div class="patients-export-panel">
-                    <button class="btn btn-outline-primary patients-export-button"
-                            data-testid="export-csv-link"
-                            type="button"
-                            title="Esporta CSV"
-                            aria-label="Esporta CSV"
-                            @onclick="ExportCsvAsync">
-                        <span class="oi oi-data-transfer-download px-1" aria-hidden="true"></span>Esporta CSV
-                    </button>
-                    <p class="patients-export-hint mb-0">Esporta CSV con i filtri attivi.</p>
-                </div>
-            </div>
         }
     </div>
 </div>

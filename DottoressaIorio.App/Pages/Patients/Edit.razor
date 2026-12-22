@@ -13,26 +13,27 @@ else
     <EditForm Model="model" OnValidSubmit="@SaveAsync" class="needs-validation" novalidate>
         <DataAnnotationsValidator/>
         <ValidationWarningAlert Message="@warningMessage"/>
+        <h2>Dati anagrafici</h2>
         <div class="row g-3 patient-form-grid">
             <div class="col-12 col-lg-6">
-                <label>Nome:*</label>
-                <InputText id="FirstName" @bind-Value="model.FirstName" class="form-control" autocomplete="off"/>
-                <ValidationMessage For="@(() => model.FirstName)"/>
+                <label for="FirstName">Nome:*</label>
+                <InputText aria-required="true" id="FirstName" aria-describedby="FirstName-errors" @bind-Value="model.FirstName" class="form-control" autocomplete="off"/>
+                <div id="FirstName-errors" aria-live="polite"><ValidationMessage For="@(() => model.FirstName)"/></div>
             </div>
             <div class="col-12 col-lg-6">
-                <label>Cognome:*</label>
-                <InputText id="LastName" @bind-Value="model.LastName" class="form-control" autocomplete="off"/>
-                <ValidationMessage For="@(() => model.LastName)"/>
+                <label for="LastName">Cognome:*</label>
+                <InputText aria-required="true" id="LastName" aria-describedby="LastName-errors" @bind-Value="model.LastName" class="form-control" autocomplete="off"/>
+                <div id="LastName-errors" aria-live="polite"><ValidationMessage For="@(() => model.LastName)"/></div>
             </div>
             <div class="col-12 col-lg-6">
                 <label for="DateOfBirth">Data di Nascita (es: 31/12/1979):*</label>
-                <input id="DateOfBirth" type="date" class="form-control" @bind="model.DateOfBirth"/>
-                <ValidationMessage For="@(() => model.DateOfBirth)"/>
+                <input aria-required="true" id="DateOfBirth" aria-describedby="DateOfBirth-errors" type="date" class="form-control" @bind="model.DateOfBirth"/>
+                <div id="DateOfBirth-errors" aria-live="polite"><ValidationMessage For="@(() => model.DateOfBirth)"/></div>
             </div>
             <div class="col-12 col-lg-6">
                 <label for="Email">Indirizzo email:</label>
-                <input id="Email" type="email" class="form-control" @bind="model.Email" placeholder="name@example.com"/>
-                <ValidationMessage For="@(() => model.Email)"/>
+                <input id="Email" aria-describedby="Email-errors" type="email" class="form-control" @bind="model.Email" placeholder="name@example.com"/>
+                <div id="Email-errors" aria-live="polite"><ValidationMessage For="@(() => model.Email)"/></div>
             </div>
             <div class="col-12 col-lg-6">
                 <label for="Title">Titolo</label>
@@ -51,8 +52,8 @@ else
                 <InputText id="PlaceOfBirth" @bind-Value="model.PlaceOfBirth" class="form-control" autocomplete="off"/>
             </div>
             <div class="col-12 col-lg-6">
-                <label>Sesso:</label>
-                <div class="patient-gender-group">
+                <span id="gender-label">Sesso:</span>
+                <div class="patient-gender-group" role="radiogroup" aria-labelledby="gender-label">
                     <div class="form-check form-check-inline">
                         <input id="GenderMale" type="radio" checked="@(model.Gender == "Maschio")"
                                name="Gender" @onchange="@(() => model.Gender = "Maschio")"/>
@@ -72,8 +73,8 @@ else
             </div>
             <div class="col-12 col-lg-6">
                 <label for="PhoneNumber">Numero di telefono:</label>
-                <input id="PhoneNumber" type="tel" class="form-control" @bind="model.PhoneNumber">
-                <ValidationMessage For="@(() => model.PhoneNumber)"/>
+                <input id="PhoneNumber" aria-describedby="PhoneNumber-errors" type="tel" class="form-control" @bind="model.PhoneNumber">
+                <div id="PhoneNumber-errors" aria-live="polite"><ValidationMessage For="@(() => model.PhoneNumber)"/></div>
             </div>
             <div class="col-12">
                 <label for="Notes">Note:</label>

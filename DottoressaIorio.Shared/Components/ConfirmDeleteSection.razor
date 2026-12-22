@@ -1,9 +1,11 @@
 @using DottoressaIorio.Shared.Buttons
 
-<p>@ConfirmationText</p>
+<section class="card confirmation">
+    <p>@ConfirmationText</p>
 
-<CancelButton Url="@CancelUrl"/>
-<RemoveButton OnClick="@OnConfirm"/>
+    <CancelButton Url="@CancelUrl"/>
+    <RemoveButton OnClick="@OnConfirm"/>
+</section>
 
 @code {
     [Parameter] [EditorRequired] public string ConfirmationText { get; set; } = string.Empty;

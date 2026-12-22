@@ -6,15 +6,15 @@
 
 <head>
     <meta charset="utf-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>Errore</title>
-    <link href="~/css/bootstrap/bootstrap.min.css" rel="stylesheet"/>
-    <link href="~/css/site.css" rel="stylesheet" asp-append-version="true"/>
+    <script src="@Url.Content("~/js/appearance.js")"></script>
+    <link href="@Url.Content("~/css/site.css")" rel="stylesheet" asp-append-version="true"/>
 </head>
 
 <body>
-<div class="main">
-    <div class="content px-4">
+<main class="error-page">
+    <div class="card card-body">
         <h1 class="text-danger">Errore.</h1>
         <h2 class="text-danger">Si e verificato un errore durante l'elaborazione della richiesta.</h2>
 
@@ -36,7 +36,7 @@
             e riavvia l'app.
         </p>
     </div>
-</div>
+</main>
 </body>
 
 </html>

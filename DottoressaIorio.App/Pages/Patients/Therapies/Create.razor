@@ -66,21 +66,14 @@
 
 @if (showTemplateConflictDialog)
 {
-    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="templateConflictTitle">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 id="templateConflictTitle" class="modal-title">Sostituire il testo esistente oppure aggiungerlo?</h5>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-primary" @onclick="ConfirmTemplateReplace">Sostituisci</button>
-                    <button type="button" class="btn btn-outline-primary" @onclick="ConfirmTemplateAppend">Aggiungi</button>
-                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelTemplateChange">Annulla</button>
-                </div>
-            </div>
+    <dialog @ref="conflictDialog" aria-labelledby="templateConflictTitle">
+        <h2 id="templateConflictTitle">Sostituire il testo esistente oppure aggiungerlo?</h2>
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-primary" @onclick="ConfirmTemplateReplace">Sostituisci</button>
+            <button type="button" class="btn btn-outline-primary" @onclick="ConfirmTemplateAppend">Aggiungi</button>
+            <button type="button" class="btn btn-outline-secondary" data-cancel autofocus @onclick="CancelTemplateChange">Annulla</button>
         </div>
-    </div>
-    <div class="modal-backdrop fade show"></div>
+    </dialog>
 }
 
 @code {
@@ -96,6 +89,19 @@
     private int appliedTemplateId;
     private int? loadedDuplicateTherapyId;
     private bool showTemplateConflictDialog;
+    private ElementReference conflictDialog;
+    private bool dialogVisible;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (dialogVisible == showTemplateConflictDialog) return;
+        dialogVisible = showTemplateConflictDialog;
+        if (dialogVisible)
+            await jsRuntime.InvokeVoidAsync("praxiom.showConflict", conflictDialog);
+        else
+            await jsRuntime.InvokeVoidAsync("praxiom.focusTemplate");
+    }
+
     private bool isSubmitting;
     private int pendingTemplateId;
     private string pendingTemplateDescription = string.Empty;

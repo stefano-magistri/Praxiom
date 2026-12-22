@@ -2,16 +2,16 @@
 
 <div class="row g-3">
     <div class="col-12">
-        <label for="@InputId">@Label</label>
+        <span class="form-label">@Label</span>
         <MinimalRichTextEditor InputId="@InputId"
                                AriaLabel="@AriaLabel"
                                TestId="@TestId"
                                Value="@Value"
                                ValueChanged="@ValueChanged"/>
-        <div class="therapy-description-help">@HelpText</div>
+        <div id="@(InputId + "-help")" class="therapy-description-help">@HelpText</div>
         @if (For is not null)
         {
-            <ValidationMessage For="For"/>
+            <div id="@(InputId + "-errors")" aria-live="polite"><ValidationMessage For="For"/></div>
         }
     </div>
 </div>

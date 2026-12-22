@@ -1,0 +1,141 @@
+.page-heading, .section-heading, .patients-toolbar, .therapy-section-toolbar, .patient-context-compact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+.page-heading { margin-bottom: 24px; }
+.page-heading h1, .page-heading p, .section-heading h2 { margin: 0; }
+.page-heading p { margin-top: 6px; }
+.section-heading { margin-bottom: var(--space); }
+.patients-toolbar-actions, .patient-row-actions, .table-row-actions, .patient-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap);
+    align-items: center;
+}
+.patients-toolbar, .therapy-section-toolbar { padding: 17px 20px; }
+.patients-toolbar-search, .therapy-section-search { flex: 1 1 300px; max-width: 500px; min-width: 0; }
+.search { position: relative; }
+.search .oi { position: absolute; bottom: 12px; left: 13px; color: var(--muted); pointer-events: none; }
+.search input[type=text] { padding-left: 42px; }
+:is(.patients-toolbar, .therapy-section-toolbar) + p { padding: 0 20px 20px; }
+.card-body:has(> :is(.patients-toolbar,.therapy-section-toolbar)) { padding: 0; }
+.table-responsive { overflow-x: auto; border-radius: 0 0 12px 12px; }
+.patients-table { width: 100%; border-collapse: collapse; text-align: left; }
+th, td { padding: 14px 20px; border-top: var(--border); }
+th { font-size: var(--small); color: var(--muted); background: var(--subtle); }
+td { overflow-wrap: anywhere; }
+.text-end { text-align: right; }
+.patient-row { cursor: pointer; }
+.patient-row:focus-visible { outline-offset: -3px; }
+tbody tr:hover { background: var(--hover); }
+.initial {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: .8125rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-right: 8px;
+}
+.patient-link, .therapy-templates-title-cell { font-weight: 650; text-decoration: none; }
+.patient-link:hover { text-decoration: underline; }
+.patient-last-visit-relative { display: block; }
+.patient-row-actions, .table-row-actions { justify-content: flex-end; gap: 7px; }
+.patients-table .btn { font-size: var(--small); min-height: 38px; padding: 7px 12px; }
+.patients-table .btn-primary { background: var(--surface); color: var(--ink); border-color: var(--control); }
+.patients-table .btn-primary:hover { background: var(--hover); }
+.patients-table .patient-row-action-compact {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+}
+.patient-row-action-compact .oi { width: 20px; height: 20px; }
+.patients-table .patient-row-action-compact:hover { border-color: var(--control); background: var(--hover); }
+.patients-table .btn-delete-soft { color: var(--danger); }
+.patients-table .btn-delete-soft:hover { background: var(--danger-bg); }
+.pagination {
+    display: flex;
+    gap: 5px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    list-style: none;
+    margin: 0;
+    padding: 14px 20px;
+    border-top: var(--border);
+}
+.pagination .page-link { min-width: 40px; min-height: 40px; padding: 6px; }
+.patient-context-heading { font-size: 1.25rem; font-weight: 650; color: var(--ink); }
+.patient-context-compact-meta, .patient-summary-list dt { color: var(--muted); }
+.patient-context-compact { justify-content: flex-start; gap: 10px; }
+.patient-context-compact .initial { width: 48px; height: 48px; font-size: 1rem; }
+.patient-context-compact-main { flex: 1 1 200px; }
+.patient-context-compact-main h1 { margin: 0; font-size: 1.65rem; }
+.patient-context-card:has(+ .therapy-editor-form) { max-width: 980px; }
+.description-preview {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.patient-summary-list {
+    margin: 0;
+    display: grid;
+    gap: 10px;
+    grid-template-columns: 2fr 3fr;
+}
+.patient-summary-list dd { margin: 0; }
+.patient-notes-section, #patient-context-details {
+    margin-top: var(--space);
+    padding-top: var(--space);
+    border-top: var(--border);
+}
+.patient-notes, .therapy-template-delete-description { white-space: pre-wrap; }
+.patient-notes:not(.patient-notes-expanded) {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+@media (min-width: 750.01px) {
+    .patients-table .therapy-templates-title-cell { width: 26%; }
+    .therapies-card td:first-child { min-width: 116px; }
+    .patients-table td:last-child { width: 1%; }
+    .patient-row-actions, .table-row-actions { flex-wrap: nowrap; white-space: nowrap; }
+}
+@media (max-width: 1050px) {
+    th, td { padding-inline: 12px; }
+    .patients-table .btn { padding-inline: 8px; }
+    .patient-row-actions, .table-row-actions { gap: 3px; }
+}
+@media (max-width: 750px) {
+    .patient-context-compact-main { flex-basis: 150px; }
+    .page-heading { margin-bottom: var(--space); }
+    .patients-toolbar, .therapy-section-toolbar, .pagination { padding: 14px; }
+    .patients-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+    }
+    .patients-table, .patients-table tbody { display: block; }
+    .patients-table tr { display: grid; padding: 12px 14px; border-top: var(--border); }
+    .patients-table td { padding: 6px 0; border: none; min-width: 0; }
+    .patient-row { grid-template-columns: 1fr 1fr; }
+    .patient-row td:first-child, .patient-row td:last-child { grid-column: 1 / -1; }
+    .patient-row td:nth-child(2)::before { content: "Età"; }
+    .patient-row td:nth-child(3)::before { content: "Ultima visita"; }
+    .patient-row td::before { display: block; color: var(--muted); font-size: .8125rem; }
+    .patient-row-actions, .table-row-actions, .pagination { justify-content: flex-start; }
+    .patients-table .btn { min-height: 42px; }
+}
