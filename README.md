@@ -1,28 +1,32 @@
 # Praxiom Medical Management System
-**Developer portfolio:** [Stefano Magistri](https://stefano-magistri.github.io/)
 
-Praxiom is a private Windows-first medical management application for a single-doctor workflow. The solution manages patients, therapies, reusable therapy templates, printable therapy PDFs, local licensing, and installer-driven deployment.
+[Interactive demo](https://stefano-magistri.github.io/Praxiom/) · [Guida rapida in italiano](docs/README.md) · [Developer portfolio](https://stefano-magistri.github.io/)
 
+Praxiom is a private Windows-first medical management application for a single-doctor workflow. It manages patients, therapies, reusable therapy templates and printable PDFs.
+
+## Using Praxiom
+
+Use the arrow on the edge of the sidebar to switch between icons and the full menu. On small screens, open the menu beside the page title and close it with **Esc** or the close button. Choose **Sistema**, **Chiaro** or **Scuro** at the bottom of the menu or under **Impostazioni → Aspetto**. The browser remembers the selection. **Sistema** follows the device preference.
+
+1. Open **Pazienti** and select a patient or choose **Nuovo Paziente**.
+2. Choose **Scrivi terapia** in the patient record. Type the description or select a template under **Precompilato**. Manage templates under **Terapie**.
+3. Choose **Salva** to return to the record. **Stampa** saves the therapy and opens the PDF in a new tab.
+
+The online demo simulates these workflows with fictional data. Use fictional data only. Open **Guida** in the installed app for step-by-step instructions.
 
 ## Application screenshots
 
-These are the four application screenshots featured in my [professional portfolio](https://stefano-magistri.github.io/).
+These 1440 × 1000 screenshots show the running application with demo data. Select an image to enlarge it.
 
-### Patient management
-
-![Patient management screen with search and patient records](https://stefano-magistri.github.io/assets/praxiom-patients.png)
-
-### Patient details and therapies
-
-![Patient information and associated therapies](https://stefano-magistri.github.io/assets/praxiom-details.png)
-
-### Therapy editor
-
-![Rich-text therapy editor](https://stefano-magistri.github.io/assets/praxiom-editor.png)
-
-### PDF document generation
-
-![Generated therapy PDF in a document viewer](https://stefano-magistri.github.io/assets/praxiom-pdf.png)
+| Patients · light | Compact sidebar · dark |
+| --- | --- |
+| ![Patient search and recent visits](DottoressaIorio.App/wwwroot/guide/patients-list.png) | ![Patient list with the sidebar reduced to icons](docs/screenshots/patients-compact.png) |
+| **Patient record** | **Therapy editor** |
+| ![Patient details and therapy history](DottoressaIorio.App/wwwroot/guide/patient-detail.png) | ![Writing a therapy from a template](DottoressaIorio.App/wwwroot/guide/new-therapy.png) |
+| **Therapy templates** | **Edit template** |
+| ![Template search and actions](docs/screenshots/templates.png) | ![Formatting a reusable therapy description](DottoressaIorio.App/wwwroot/guide/edit-template.png) |
+| **Generated PDF** | **Settings** |
+| ![Therapy PDF in the browser viewer](DottoressaIorio.App/wwwroot/guide/print-view.png) | ![Theme selection and practice details](DottoressaIorio.App/wwwroot/guide/settings-screen.png) |
 
 ## Windows installation & licensing
 
@@ -43,6 +47,7 @@ Praxiom includes a Windows installer with machine- and user-bound licence valida
 ## Solution structure
 
 - `DottoressaIorio.App`: Blazor Server UI, startup wiring, auth/authz, HTTP endpoints, and app host.
+- `DottoressaIorio.Shared`: shared application code.
 - `DottoressaIorio.Models`: shared domain entities and validation attributes.
 - `DottoressaIorio.Data`: EF Core `ApplicationDbContext`, entity rules, and migrations.
 - `DottoressaIorio.Repositories`: persistence access and unit-of-work boundary.
@@ -76,7 +81,7 @@ dotnet run --project DottoressaIorio.App
 
 Useful startup flags:
 
-- `--demo`: copies `Demo/app_old.db` into the active database root before startup
+- `--demo`: overwrites the target database with `Demo/app_old.db` for encrypted storage or `Demo/app_unencrypted.db` for unencrypted storage. Use an isolated test directory only.
 - `--online-backup`: runs one online backup and exits
 - `--trial-active`: forces active trial mode
 - `--trial-expired`: forces expired trial mode
@@ -243,9 +248,9 @@ Current installer flow:
 
 ## Additional project notes
 
-- [DottoressaIorio.App/README.md](c:\repos\DottoressaIorio\DottoressaIorio.App\README.md)
-- [DottoressaIorio.Data/README.md](c:\repos\DottoressaIorio\DottoressaIorio.Data\README.md)
-- [DottoressaIorio.Repositories/README.md](c:\repos\DottoressaIorio\DottoressaIorio.Repositories\README.md)
-- [DottoressaIorio.Services/README.md](c:\repos\DottoressaIorio\DottoressaIorio.Services\README.md)
-- [DottoressaIorio.E2E/README.md](c:\repos\DottoressaIorio\DottoressaIorio.E2E\README.md)
-- [Setup/README.md](c:\repos\DottoressaIorio\Setup\README.md)
+- [DottoressaIorio.App/README.md](DottoressaIorio.App/README.md)
+- [DottoressaIorio.Data/README.md](DottoressaIorio.Data/README.md)
+- [DottoressaIorio.Repositories/README.md](DottoressaIorio.Repositories/README.md)
+- [DottoressaIorio.Services/README.md](DottoressaIorio.Services/README.md)
+- [DottoressaIorio.E2E/README.md](DottoressaIorio.E2E/README.md)
+- [Setup/README.md](Setup/README.md)

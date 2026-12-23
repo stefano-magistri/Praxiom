@@ -1,11 +1,11 @@
 # WYSIWYG prototype decision
 
-- Trial surface: patient therapy description only.
+- The trial began with the patient therapy description. The [shared editor](../DottoressaIorio.App/Shared/MinimalRichTextEditor.razor) now handles descriptions for both patient therapies and reusable templates.
 - Chosen editor: Quill 2 via a direct JSInterop wrapper and locally hosted assets.
-- Why: free, small enough for one screen, semantic HTML output via `getSemanticHTML()`, and less lock-in than adding a Blazor wrapper package for a single prototype.
+- Why: free, small enough for the original trial, semantic HTML output via `getSemanticHTML()`, and less lock-in than adding a Blazor wrapper package for a single prototype.
 - Compared options:
   - `Blazored.TextEditor`: quickest Quill wrapper, but unnecessary wrapper/API surface for this trial and historically coupled to older Quill packaging.
-  - Direct Quill JSInterop: smallest long-term integration for one field, keeps toolbar/features under local control, works offline once assets are hosted in `wwwroot`.
+  - Direct Quill JSInterop: smallest long-term integration for the description fields, keeps toolbar/features under local control, works offline once assets are hosted in `wwwroot`.
   - TinyMCE: capable, but heavier for this use case and not needed for the narrow formatting subset.
 - Stored value: existing `string Description` field, no schema change.
 - Supported subset:
