@@ -1,6 +1,6 @@
 # Praxiom Medical Management System
 
-[Interactive demo](https://stefano-magistri.github.io/Praxiom/) · [Guida rapida in italiano](docs/README.md) · [Developer portfolio](https://stefano-magistri.github.io/)
+[Interactive demo](https://stefano-magistri.github.io/Praxiom/) · [Guida rapida in italiano](docs/README.md) · [Praxiom on the developer portfolio](https://stefano-magistri.github.io/#praxiom)
 
 Praxiom is a private Windows-first medical management application for a single-doctor workflow. It manages patients, therapies, reusable therapy templates and printable PDFs.
 
