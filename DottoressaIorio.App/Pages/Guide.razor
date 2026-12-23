@@ -2,129 +2,122 @@
 
 <PageHeader Title="Guida"/>
 
-<section class="guide-intro">
-    <p class="guide-lead">
-        Questa pagina raccoglie le schermate principali dell'applicazione e mostra il flusso di lavoro consigliato per l'uso quotidiano.
-    </p>
-
-    <div class="guide-overview">
-        <div class="guide-overview-card">
-            <h3>Percorso consigliato</h3>
-            <ol>
-                <li>Apri l'elenco pazienti per cercare o selezionare una scheda.</li>
-                <li>Crea o aggiorna i dati anagrafici del paziente.</li>
-                <li>Accedi alla scheda paziente per gestire le terapie.</li>
-                <li>Crea una nuova terapia o applica una terapia precompilata.</li>
-                <li>Controlla l'anteprima di stampa prima di esportare o stampare.</li>
-            </ol>
-        </div>
-
-        <div class="guide-overview-card">
-            <h3>Uso della guida</h3>
-            <p>
-                Le immagini qui sotto possono essere usate come riferimento visivo rapido durante l'attività in studio.
-            </p>
-        </div>
+<section class="guide-overview" aria-label="Orientarsi in Praxiom">
+    <div class="guide-overview-card">
+        <h2>Menu laterale</h2>
+        <p>Su computer, seleziona la freccia sul bordo del menu per ridurlo alle sole icone. Selezionala di nuovo per espanderlo.</p>
+        <p>Su schermi piccoli, apri il menu con il pulsante a tre linee accanto al titolo. Per chiuderlo, seleziona la X o premi <kbd>Esc</kbd>.</p>
+    </div>
+    <div class="guide-overview-card">
+        <h2>Tema dell’interfaccia</h2>
+        <p>Usa il selettore in fondo al menu o vai in <strong>Impostazioni → Aspetto</strong>. Nel menu ridotto, seleziona l’icona del monitor, del sole o della luna.</p>
+        <p><strong>Sistema</strong> segue il dispositivo. Scegli <strong>Chiaro</strong> o <strong>Scuro</strong> per usare sempre lo stesso tema. Il browser ricorda la scelta.</p>
     </div>
 </section>
 
-<section class="guide-gallery" aria-label="Schermate guida applicazione">
+<p class="guide-lead">
+    Seleziona una schermata per ingrandirla in una nuova scheda.
+    Puoi anche <a href="https://stefano-magistri.github.io/Praxiom/" target="_blank" rel="noopener noreferrer">provare la demo online (nuova scheda)</a>.
+    Nella demo usa solo dati di fantasia.
+</p>
+
+<section class="guide-gallery" aria-label="Pazienti, terapie e impostazioni">
     <article class="guide-card">
-        <div class="guide-card-copy">
+        <div>
             <span class="guide-step">Schermata 1</span>
-            <h3>Elenco pazienti</h3>
-            <p>
-                È il punto di partenza operativo della giornata: consente di cercare rapidamente i pazienti e accedere alle loro schede.
-            </p>
+            <h2>Pazienti</h2>
+            <p>In <strong>Pazienti</strong>, digita il nome o il cognome e seleziona il paziente per aprire la scheda. Per scaricare l’elenco filtrato, scegli <strong>Esporta CSV</strong>.</p>
         </div>
-        <img class="img-fluid" src="/guide/patients-list.png" alt="Schermata elenco pazienti"/>
+        <a href="/guide/patients-list.png" target="_blank" rel="noopener" aria-label="Ingrandisci la schermata Pazienti (nuova scheda)">
+            <img src="/guide/patients-list.png" width="1440" height="1000" alt="Elenco pazienti con ricerca, ultima visita e azioni per ogni riga"/>
+        </a>
     </article>
 
     <article class="guide-card">
-        <div class="guide-card-copy">
+        <div>
             <span class="guide-step">Schermata 2</span>
-            <h3>Nuovo paziente</h3>
-            <p>
-                La creazione di una nuova scheda è pensata per essere diretta e veloce, così da registrare un nuovo accesso senza rallentare il lavoro.
-            </p>
+            <h2>Nuovo paziente</h2>
+            <p>Scegli <strong>Nuovo Paziente</strong>. Inserisci nome, cognome e data di nascita. Usa <strong>Aggiungi altri dati</strong> per telefono, luogo di nascita e note. Con <strong>Salva</strong> apri la scheda.</p>
         </div>
-        <img class="img-fluid" src="/guide/new-patient.png" alt="Schermata nuovo paziente"/>
+        <a href="/guide/new-patient.png" target="_blank" rel="noopener" aria-label="Ingrandisci la schermata Nuovo paziente (nuova scheda)">
+            <img src="/guide/new-patient.png" width="1440" height="1000" alt="Modulo Nuovo paziente con i campi obbligatori e il pulsante Aggiungi altri dati"/>
+        </a>
     </article>
 
     <article class="guide-card">
-        <div class="guide-card-copy">
+        <div>
             <span class="guide-step">Schermata 3</span>
-            <h3>Modifica paziente</h3>
-            <p>
-                Da qui puoi aggiornare i dati anagrafici e le informazioni di riferimento del paziente senza uscire dal flusso di gestione.
-            </p>
+            <h2>Scheda paziente</h2>
+            <p>Seleziona <strong>Mostra dettagli</strong> per leggere i recapiti e le note. Cerca una terapia per descrizione o data. Per riutilizzare il testo in una nuova terapia, scegli <strong>Duplica terapia</strong> nella riga corrispondente.</p>
         </div>
-        <img class="img-fluid" src="/guide/edit-patient.png" alt="Schermata modifica paziente"/>
+        <a href="/guide/patient-detail.png" target="_blank" rel="noopener" aria-label="Ingrandisci la schermata Scheda paziente (nuova scheda)">
+            <img src="/guide/patient-detail.png" width="1440" height="1000" alt="Scheda di John Doe con storico delle terapie e pulsante Scrivi terapia"/>
+        </a>
     </article>
 
     <article class="guide-card">
-        <div class="guide-card-copy">
+        <div>
             <span class="guide-step">Schermata 4</span>
-            <h3>Scheda paziente</h3>
-            <p>
-                Questa pagina funge da area centrale di lavoro per consultare i dati del paziente e proseguire con la gestione delle terapie.
-            </p>
+            <h2>Modifica paziente</h2>
+            <p>Nella scheda scegli <strong>Modifica</strong>, oppure seleziona la matita nella riga del paziente in elenco. Correggi i dati e scegli <strong>Salva</strong>. Per uscire senza salvare, scegli <strong>Annulla</strong>.</p>
         </div>
-        <img class="img-fluid" src="/guide/patient-detail.png" alt="Schermata scheda paziente"/>
+        <a href="/guide/edit-patient.png" target="_blank" rel="noopener" aria-label="Ingrandisci la schermata Modifica paziente (nuova scheda)">
+            <img src="/guide/edit-patient.png" width="1440" height="1000" alt="Dati anagrafici modificabili in tema scuro"/>
+        </a>
     </article>
 
     <article class="guide-card">
-        <div class="guide-card-copy">
+        <div>
             <span class="guide-step">Schermata 5</span>
-            <h3>Nuova terapia</h3>
-            <p>
-                Permette di compilare una terapia completamente personalizzata quando serve un piano non basato su modelli esistenti.
-            </p>
+            <h2>Scrivi terapia</h2>
+            <p>Nella scheda scegli <strong>Scrivi terapia</strong>. Compila la descrizione o scegli un modello in <strong>Precompilato</strong>. Se è già presente del testo, scegli <strong>Aggiungi</strong> per conservarlo o <strong>Sostituisci</strong> per rimpiazzarlo. Con <strong>Salva</strong> torni alla scheda.</p>
         </div>
-        <img class="img-fluid" src="/guide/new-therapy.png" alt="Schermata nuova terapia"/>
+        <a href="/guide/new-therapy.png" target="_blank" rel="noopener" aria-label="Ingrandisci la schermata Scrivi terapia (nuova scheda)">
+            <img src="/guide/new-therapy.png" width="1440" height="1000" alt="Editor in tema scuro con un modello selezionato nel campo Precompilato"/>
+        </a>
     </article>
 
     <article class="guide-card">
-        <div class="guide-card-copy">
+        <div>
             <span class="guide-step">Schermata 6</span>
-            <h3>Aggiunta terapia precompilata</h3>
-            <p>
-                Le terapie precompilate aiutano a ridurre la digitazione ripetitiva e a mantenere uniformi le prescrizioni ricorrenti.
-            </p>
+            <h2>Stampa e PDF</h2>
+            <p>Nell’editor, <strong>Stampa</strong> salva la terapia e apre il PDF in una nuova scheda. Per ristampare una terapia salvata, scegli <strong>Stampa</strong> nello storico. Usa i comandi del visualizzatore per stampare o scaricare il documento.</p>
         </div>
-        <img class="img-fluid" src="/guide/add-template.png" alt="Schermata aggiunta terapia precompilata"/>
+        <a href="/guide/print-view.png" target="_blank" rel="noopener" aria-label="Ingrandisci la schermata Stampa e PDF (nuova scheda)">
+            <img src="/guide/print-view.png" width="1440" height="1000" alt="PDF della terapia con intestazione dello studio, paziente e data"/>
+        </a>
     </article>
 
     <article class="guide-card">
-        <div class="guide-card-copy">
+        <div>
             <span class="guide-step">Schermata 7</span>
-            <h3>Modifica terapia precompilata</h3>
-            <p>
-                La manutenzione dei modelli resta integrata nell'applicazione, così puoi aggiornare le terapie ricorrenti quando necessario.
-            </p>
+            <h2>Nuova terapia precompilata</h2>
+            <p>Apri <strong>Terapie</strong> nel menu laterale. Nella pagina <strong>Terapie precompilate</strong> scegli <strong>Nuova Terapia</strong>. Inserisci un titolo riconoscibile e il testo da riutilizzare, poi scegli <strong>Salva</strong>.</p>
         </div>
-        <img class="img-fluid" src="/guide/edit-template.png" alt="Schermata modifica terapia precompilata"/>
+        <a href="/guide/add-template.png" target="_blank" rel="noopener" aria-label="Ingrandisci la schermata Nuova terapia precompilata (nuova scheda)">
+            <img src="/guide/add-template.png" width="1440" height="1000" alt="Nuovo modello con titolo e descrizione"/>
+        </a>
     </article>
 
     <article class="guide-card">
-        <div class="guide-card-copy">
+        <div>
             <span class="guide-step">Schermata 8</span>
-            <h3>Anteprima di stampa terapia</h3>
-            <p>
-                Una volta pronta la terapia, questa vista mostra il layout finale da stampare o esportare in PDF.
-            </p>
+            <h2>Modifica terapia precompilata</h2>
+            <p>In <strong>Terapie</strong>, cerca il modello per titolo o descrizione e seleziona la matita <strong>Modifica</strong>. Puoi usare grassetto, corsivo ed elenchi puntati o numerati. Scegli <strong>Salva</strong> per aggiornare il modello.</p>
         </div>
-        <img class="img-fluid" src="/guide/print-view.png" alt="Schermata anteprima di stampa terapia"/>
+        <a href="/guide/edit-template.png" target="_blank" rel="noopener" aria-label="Ingrandisci la schermata Modifica terapia precompilata (nuova scheda)">
+            <img src="/guide/edit-template.png" width="1440" height="1000" alt="Editor di un modello esistente con strumenti di formattazione"/>
+        </a>
     </article>
 
     <article class="guide-card">
-        <div class="guide-card-copy">
+        <div>
             <span class="guide-step">Schermata 9</span>
-            <h3>Impostazioni</h3>
-            <p>
-                La sezione impostazioni raccoglie i parametri di intestazione e configurazione che incidono sulla stampa e sulla presentazione dei documenti.
-            </p>
+            <h2>Impostazioni</h2>
+            <p>In <strong>Aspetto</strong> puoi cambiare subito il tema. Per aggiornare i dati dello studio e il piè di pagina del PDF, scorri fino a <strong>Modifica</strong>, aggiorna i campi e scegli <strong>Salva</strong>.</p>
         </div>
-        <img class="img-fluid" src="/guide/settings-screen.png" alt="Schermata impostazioni applicazione"/>
+        <a href="/guide/settings-screen.png" target="_blank" rel="noopener" aria-label="Ingrandisci la schermata Impostazioni (nuova scheda)">
+            <img src="/guide/settings-screen.png" width="1440" height="1000" alt="Sezione Aspetto, stato della licenza e dati dello studio in tema scuro"/>
+        </a>
     </article>
 </section>

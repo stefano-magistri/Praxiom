@@ -1,0 +1,17 @@
+.guide-overview-card p:last-child { margin-bottom: 0; }
+.guide-gallery {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+}
+.guide-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.guide-card a {
+    display: block;
+    margin-top: auto;
+    border-radius: var(--radius);
+    cursor: zoom-in;
+}
+.guide-card img { height: auto; }
+.guide-card a:hover img { border-color: var(--focus); }

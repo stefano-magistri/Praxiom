@@ -2,6 +2,10 @@
 
 Playwright + xUnit end-to-end coverage for the running application.
 
+## Checking the Guide
+
+Use the isolated demo database described below. Open `/guide` in an authorized browser context and check **Chiaro** and **Scuro** at 1440 × 1000 and 320 × 760. Check that each thumbnail opens its matching full-size image and that the mobile menu closes with **Esc**. Follow the [capture notes](../docs/README.md) for replacement images.
+
 ## What the fixture does
 
 - loads settings from `appsettings.json` plus environment variables

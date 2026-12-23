@@ -4,6 +4,10 @@
 
 `DottoressaIorio.App` is the Blazor Server host for the application. It owns startup, environment-sensitive wiring, auth/authz registration, endpoint mapping, and UI pages/components.
 
+## Guide and screenshots
+
+Open **Guida** from the sidebar to view [the Italian Guide](Pages/Guide.razor) at `/guide`. The [quick guide](../docs/README.md) describes the desktop and mobile menus and theme selection. The root README reuses images from `wwwroot/guide`. Keep filenames stable when refreshing them.
+
 ## Startup flow
 
 1. Initialize SQLCipher support.
