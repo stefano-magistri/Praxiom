@@ -72,8 +72,9 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         Assert.Equal(["Annulla", "Stampa", "Salva"], await GetTherapyFormActionLabelsAsync(page));
 
         await FillTherapyDescriptionAsync(page, editedDescription);
-        var popup = await ClickPrintExpectPopupAsync(page);
-        await popup.CloseAsync();
+        var pdfText = await PrintAndReadTherapyPdfAsync(page);
+        Assert.Contains(editedDescription, pdfText);
+        Assert.DoesNotContain(originalDescription, pdfText);
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Modifica terapia");
         Assert.Matches(@".*/patient/\d+/edit-therapy/?$", page.Url);
         await AssertPatientContextCollapsedAsync(page, patientDetails);
@@ -100,13 +101,23 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
 
         await CreateTherapyAsync(page, patientId, description);
 
-        var editedRow = page.Locator($"//tbody/tr[contains(., '{description}')]").First;
-        await editedRow.Locator("button").Nth(2).ClickAsync();
+        var originalRow = page.GetByRole(AriaRole.Row).Filter(new() { HasText = description });
+        await originalRow.GetByRole(AriaRole.Button, new() { Name = "Modifica" }).ClickAsync();
+        await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync(description);
+        var editedDescription = $"THER-UPDATED-{seed}";
+        await FillTherapyDescriptionAsync(page, editedDescription);
+        await SubmitEditTherapyFormAsync(page);
+
+        var editedRow = page.GetByRole(AriaRole.Row).Filter(new() { HasText = editedDescription });
+        await Expect(editedRow).ToBeVisibleAsync();
+        await Expect(originalRow).ToHaveCountAsync(0);
+        await editedRow.GetByRole(AriaRole.Button, new() { Name = "Elimina" }).ClickAsync();
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Rimuovi Terapia");
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Rimuovi" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Scrivi terapia" }))
             .ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions { Timeout = 10000 });
-        await Expect(page.Locator($"//tbody/tr[contains(., '{description}')]")).ToHaveCountAsync(0);
+        await Expect(editedRow).ToHaveCountAsync(0);
+        await Expect(originalRow).ToHaveCountAsync(0);
     }
 
     [Fact]
@@ -157,12 +168,20 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         var patientId = await CreatePatientAsync(page, $"DateNome{seed}", $"DateCog{seed}", $"{seed}.date@example.test",
             "1986-06-06");
         var description = $"THER-DATE-{seed}";
+        var otherDescription = $"THER-OTHER-{seed}";
+        await Fixture.SeedTherapiesAsync(patientId, [otherDescription], new DateTime(2001, 2, 3));
 
         await CreateTherapyAsync(page, patientId, description);
 
-        var firstRowDate = (await page.Locator("table tbody tr").First.Locator("td").Nth(0).InnerTextAsync()).Trim();
-        await FillLiveFieldAsync(page.Locator("#therapySearch"), firstRowDate);
-        await Expect(page.Locator($"//tbody/tr[contains(., '{description}')]").First).ToBeVisibleAsync();
+        var current = page.GetByRole(AriaRole.Row).Filter(new() { HasText = description });
+        var other = page.GetByRole(AriaRole.Row).Filter(new() { HasText = otherDescription });
+        await Expect(current).ToBeVisibleAsync();
+        await Expect(other).ToContainTextAsync("03/02/2001");
+        var currentDate = (await current.GetByRole(AriaRole.Cell).First.InnerTextAsync()).Trim();
+        Assert.NotEqual("03/02/2001", currentDate);
+        await FillLiveFieldAsync(page.Locator("#therapySearch"), currentDate);
+        await Expect(other).ToHaveCountAsync(0);
+        await Expect(current).ToBeVisibleAsync();
     }
 
     [Fact]

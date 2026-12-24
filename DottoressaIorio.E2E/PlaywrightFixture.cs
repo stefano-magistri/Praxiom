@@ -141,7 +141,7 @@ public sealed class PlaywrightFixture : IAsyncLifetime
     /// <summary>
     /// Seeds therapies directly into the temporary SQLite database.
     /// </summary>
-    public async Task SeedTherapiesAsync(int patientId, IEnumerable<string> descriptions)
+    public async Task SeedTherapiesAsync(int patientId, IEnumerable<string> descriptions, DateTime? createdDate = null)
     {
         using var connection = CreateTestDatabaseConnection();
         using var transaction = connection.BeginTransaction();
@@ -158,7 +158,7 @@ public sealed class PlaywrightFixture : IAsyncLifetime
                                   """;
             command.Parameters.AddWithValue("$description", description);
             command.Parameters.AddWithValue("$patientId", patientId);
-            command.Parameters.AddWithValue("$createdDate", DateTime.UtcNow);
+            command.Parameters.AddWithValue("$createdDate", createdDate ?? DateTime.UtcNow);
             await command.ExecuteNonQueryAsync();
         }
 

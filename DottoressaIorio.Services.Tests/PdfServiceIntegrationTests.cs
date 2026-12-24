@@ -7,8 +7,15 @@ using UglyToad.PdfPig;
 
 namespace DottoressaIorio.Services.Tests;
 
-public class PdfServiceIntegrationTests
+[Collection(nameof(ProcessEnvironmentCollection))]
+public class PdfServiceIntegrationTests : IDisposable
 {
+    // PlaywrightLauncher can configure both paths when it starts the driver.
+    private readonly ProcessEnvironmentScope environment =
+        new("PLAYWRIGHT_DRIVER_SEARCH_PATH", "PLAYWRIGHT_BROWSERS_PATH");
+
+    public void Dispose() => environment.Dispose();
+
     [Fact]
     [Trait("Category", "Integration")]
     public async Task GenerateTherapyPdfAsync_RendersMultiplePages()

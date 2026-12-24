@@ -29,31 +29,8 @@ public sealed class PdfDownloadTests(PlaywrightFixture fixture) : E2eTestBase(fi
         await Expect(page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Stampa" }).First)
             .ToBeVisibleAsync();
 
-        var pdfUrlCompletion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnResponse(object? _, IResponse response)
-        {
-            if (response.Url.Contains("/pdf/therapy/", StringComparison.OrdinalIgnoreCase) && response.Status == 200)
-            {
-                pdfUrlCompletion.TrySetResult(response.Url);
-            }
-        }
-
-        context.Response += OnResponse;
-
-        var popupTask = page.WaitForPopupAsync();
-        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Stampa" }).First
-            .ClickAsync();
-        var popup = await popupTask;
-
-        try
-        {
-            var pdfUrl = await pdfUrlCompletion.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            Assert.Contains("/pdf/therapy/", pdfUrl, StringComparison.OrdinalIgnoreCase);
-        }
-        finally
-        {
-            context.Response -= OnResponse;
-            await popup.CloseAsync();
-        }
+        var text = await PrintAndReadTherapyPdfAsync(page);
+        Assert.Contains($"{FormatTitleCase(firstName)} {FormatTitleCase(lastName)}", text);
+        Assert.Contains(therapyDescription, text);
     }
 }

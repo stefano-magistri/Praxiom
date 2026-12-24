@@ -267,10 +267,6 @@ public class PatientCsvExportServiceTests
     public void GenerateCsv_ShouldIncludeCalculatedAgeCorrectly()
     {
         var dateOfBirth = DateTime.Today.AddYears(-40);
-        if (dateOfBirth > DateTime.Today)
-        {
-            dateOfBirth = dateOfBirth.AddDays(-1);
-        }
 
         var patient = CreatePatient(
             "Mario",
@@ -286,9 +282,7 @@ public class PatientCsvExportServiceTests
 
         var csv = GetCsvText(_service.GenerateCsv([patient]));
         var dataLine = SplitLines(csv)[3];
-        var expectedAge = PatientAgeCalculator.CalculateAge(dateOfBirth);
-
-        Assert.Contains($";{expectedAge};", dataLine);
+        Assert.Equal("40", dataLine.Split(';')[3]);
     }
 
     private static string GetCsvText(byte[] bytes)

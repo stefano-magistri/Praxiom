@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using System.Globalization;
 using Microsoft.Playwright;
+using UglyToad.PdfPig;
 using static Microsoft.Playwright.Assertions;
 
 namespace DottoressaIorio.E2E;
@@ -215,15 +216,10 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
             await WaitForInteractiveReadyAsync(page);
             return;
         }
-        catch (TimeoutException)
+        catch (TimeoutException ex)
         {
             if (await duplicatePatientWarning.IsVisibleAsync())
-            {
-                await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Salva" }).ClickAsync();
-                await page.WaitForURLAsync(new Regex(@".*/patient/\d+/?$"), new PageWaitForURLOptions { Timeout = 5000 });
-                await WaitForInteractiveReadyAsync(page);
-                return;
-            }
+                throw new InvalidOperationException("Unexpected duplicate patient warning. Creation was not confirmed.", ex);
         }
 
         var warnings = await page.Locator(".alert").AllInnerTextsAsync();
@@ -283,18 +279,69 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         return await popupTask;
     }
 
-    protected static async Task ClickPrintExpectNoPopupAsync(IPage page)
+    protected static async Task<string> PrintAndReadTherapyPdfAsync(IPage page)
     {
+        // Chromium's PDF viewer can discard the navigation body before BodyAsync runs.
+        // Capture the real server response and forward that same response to the popup.
+        const string pattern = "**/pdf/therapy/**";
+        var pdf = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task CapturePdfAsync(IRoute route)
+        {
+            try
+            {
+                var response = await route.FetchAsync(new() { MaxRedirects = 0 });
+                await route.FulfillAsync(new() { Response = response });
+                Assert.Equal(200, response.Status);
+                Assert.Equal("application/pdf", response.Headers["content-type"].Split(';')[0].Trim(), ignoreCase: true);
+                pdf.TrySetResult(await response.BodyAsync());
+            }
+            catch (Exception ex)
+            {
+                pdf.TrySetException(ex);
+            }
+        }
+
+        await page.Context.RouteAsync(pattern, CapturePdfAsync);
+        IPage? popup = null;
         try
         {
-            var popupTask = page.WaitForPopupAsync(new PageWaitForPopupOptions { Timeout = 1500 });
+            popup = await ClickPrintExpectPopupAsync(page);
+            using var document = PdfDocument.Open(await pdf.Task.WaitAsync(TimeSpan.FromSeconds(30)));
+            Assert.True(document.NumberOfPages > 0);
+            return string.Join("\n", document.GetPages().Select(p => p.Text))
+                .Normalize(System.Text.NormalizationForm.FormKC);
+        }
+        finally
+        {
+            await page.Context.UnrouteAsync(pattern, (Func<IRoute, Task>)CapturePdfAsync);
+            if (popup is not null) await popup.CloseAsync();
+        }
+    }
+
+    protected static async Task ClickPrintExpectNoPopupAsync(IPage page)
+    {
+        var opened = new TaskCompletionSource<IPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnPopup(object? sender, IPage popup) => opened.TrySetResult(popup);
+
+        page.Popup += OnPopup;
+        try
+        {
             await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Stampa" }).ClickAsync();
-            var popup = await popupTask;
+            IPage popup;
+            try
+            {
+                popup = await opened.Task.WaitAsync(TimeSpan.FromMilliseconds(1500));
+            }
+            catch (TimeoutException)
+            {
+                return;
+            }
             await popup.CloseAsync();
             throw new InvalidOperationException("Unexpected print popup opened.");
         }
-        catch (TimeoutException)
+        finally
         {
+            page.Popup -= OnPopup;
         }
     }
 

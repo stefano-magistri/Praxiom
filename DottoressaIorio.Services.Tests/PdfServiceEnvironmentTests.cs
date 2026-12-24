@@ -3,6 +3,7 @@ using DottoressaIorio.Services.Pdf;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Collection(nameof(ProcessEnvironmentCollection))]
 public class PdfServiceEnvironmentTests
 {
     [Fact]
