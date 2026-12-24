@@ -11,10 +11,6 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
     [Trait("Category", "E2E")]
     public async Task Patients_SearchAndPagination_ShouldWork()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..6];
         var prefix = $"PAGPAZ{seed}";
 
@@ -25,11 +21,12 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
                 Email: $"{prefix.ToLowerInvariant()}{i:D2}@example.test",
                 DateOfBirth: new DateTime(1980, 1, 1))));
 
-        await page.GotoAsync("/", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
+        var (context, page) = await NewAuthorizedPageAsync("/");
+        await using var scope = context;
         await FillLiveFieldAsync(page.Locator("#search"), prefix);
+        await Expect(page.GetByTestId("patients-page").Locator("[aria-live=polite]")).ToHaveTextAsync("11 pazienti");
 
-        var pageTwoButton = page.Locator("//button[contains(@class,'page-link') and normalize-space()='2']").First;
+        var pageTwoButton = PageControls(page).GetByRole(AriaRole.Button, new() { Name = "Pagina 2", Exact = true });
         await Expect(pageTwoButton).ToBeVisibleAsync();
         await pageTwoButton.ClickAsync();
 
@@ -43,10 +40,6 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
     [Trait("Category", "E2E")]
     public async Task Patients_PaginationPrevNext_ShouldMoveActivePage()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..6];
         var prefix = $"PAGNAV{seed}";
 
@@ -57,23 +50,24 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
                 Email: $"{prefix.ToLowerInvariant()}{i:D2}@example.test",
                 DateOfBirth: new DateTime(1980, 1, 1))));
 
-        await page.GotoAsync("/", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
+        var (context, page) = await NewAuthorizedPageAsync("/");
+        await using var scope = context;
         await FillLiveFieldAsync(page.Locator("#search"), prefix);
+        await Expect(page.GetByTestId("patients-page").Locator("[aria-live=polite]")).ToHaveTextAsync("11 pazienti");
 
-        var pagination = page.Locator("nav[aria-label='Paginazione']").First;
+        var pagination = PageControls(page);
         var prevButton = pagination.GetByTestId("pagination-prev");
         var nextButton = pagination.GetByTestId("pagination-next");
 
         await Expect(prevButton).ToBeDisabledAsync();
-        await Expect(pagination.Locator("li.page-item.active .page-link")).ToHaveTextAsync("1");
+        await Expect(pagination.Locator("li.page-item.active[aria-current=page] .page-link")).ToHaveTextAsync("1");
 
         await nextButton.ClickAsync();
-        await Expect(pagination.Locator("li.page-item.active .page-link")).ToHaveTextAsync("2");
+        await Expect(pagination.Locator("li.page-item.active[aria-current=page] .page-link")).ToHaveTextAsync("2");
         await Expect(page.GetByText($"{prefix}11")).ToBeVisibleAsync();
 
         await prevButton.ClickAsync();
-        await Expect(pagination.Locator("li.page-item.active .page-link")).ToHaveTextAsync("1");
+        await Expect(pagination.Locator("li.page-item.active[aria-current=page] .page-link")).ToHaveTextAsync("1");
         await Expect(prevButton).ToBeDisabledAsync();
     }
 
@@ -81,10 +75,6 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
     [Trait("Category", "E2E")]
     public async Task TherapyTemplates_SearchAndPagination_ShouldWork()
     {
-        var setup = await NewAuthorizedPageAsync("/therapy-templates");
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..6];
         var prefix = $"PAGTPL-{seed}";
         var finalDescription = $"Descrizione {prefix}-11";
@@ -94,33 +84,33 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
             Enumerable.Range(1, 11)
                 .Select(i => ($"{prefix}-{i:D2}", $"Descrizione {prefix}-{i:D2}")));
 
-        await page.GotoAsync("/therapy-templates", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
+        var (context, page) = await NewAuthorizedPageAsync("/therapy-templates");
+        await using var scope = context;
         await Expect(page.Locator("#templateSearch")).ToBeVisibleAsync();
         await Expect(page.GetByTestId("create-therapy-template-page-link")).ToBeVisibleAsync();
-        await Expect(page.Locator("table tbody tr").First).ToBeVisibleAsync();
         await FillLiveFieldAsync(page.Locator("#templateSearch"), prefix);
+        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = $"{prefix}-01" })).ToBeVisibleAsync();
 
-        var pagination = page.Locator("nav[aria-label='Paginazione']").First;
-        var pageTwoButton = pagination.Locator("//button[contains(@class,'page-link') and normalize-space()='2']").First;
+        var pagination = PageControls(page);
+        var pageTwoButton = pagination.GetByRole(AriaRole.Button, new() { Name = "Pagina 2", Exact = true });
         await Expect(pageTwoButton).ToBeVisibleAsync();
         await pageTwoButton.ClickAsync();
-        await Expect(pagination.Locator("li.page-item.active .page-link")).ToHaveTextAsync("2");
+        await Expect(pagination.Locator("li.page-item.active[aria-current=page] .page-link")).ToHaveTextAsync("2");
 
-        await Expect(page.Locator($"//tbody/tr[contains(., '{finalDescription}')]").First).ToBeVisibleAsync();
+        var finalRow = page.GetByRole(AriaRole.Row).Filter(new() { HasText = finalDescription });
+        await Expect(finalRow).ToBeVisibleAsync();
+        await Expect(finalRow).ToContainTextAsync(finalDescription);
 
         await FillLiveFieldAsync(page.Locator("#templateSearch"), $"{prefix}-04");
-        await Expect(page.Locator($"//tbody/tr[contains(., '{filteredDescription}')]").First).ToBeVisibleAsync();
+        var filteredRow = page.GetByRole(AriaRole.Row).Filter(new() { HasText = filteredDescription });
+        await Expect(filteredRow).ToBeVisibleAsync();
+        await Expect(filteredRow).ToContainTextAsync(filteredDescription);
     }
 
     [Fact]
     [Trait("Category", "E2E")]
     public async Task PatientTherapies_SearchAndPagination_ShouldWork()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..6];
         var patientId = (await Fixture.SeedPatientsAsync([
             ($"THP{seed}", "LN", $"thp{seed}@example.test", new DateTime(1984, 4, 4))
@@ -129,11 +119,11 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
         var prefix = $"PAGTH-{seed}";
         await Fixture.SeedTherapiesAsync(patientId, Enumerable.Range(1, 9).Select(i => $"{prefix}-{i:D2}"));
 
-        await page.GotoAsync($"/patient/{patientId}/", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/");
+        await using var scope = context;
         await FillLiveFieldAsync(page.Locator("#therapySearch"), prefix);
 
-        var pageTwoButton = page.Locator("//button[contains(@class,'page-link') and normalize-space()='2']").First;
+        var pageTwoButton = PageControls(page).GetByRole(AriaRole.Button, new() { Name = "Pagina 2", Exact = true });
         await Expect(pageTwoButton).ToBeVisibleAsync();
         await pageTwoButton.ClickAsync();
 
@@ -147,10 +137,6 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
     [Trait("Category", "E2E")]
     public async Task Patients_ExportCsv_ShouldRespectActiveFilters()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..6];
         var filterToken = $"CSVMATCH{seed}";
         var matchingPrefix = $"{filterToken}A";
@@ -166,8 +152,8 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
         await Fixture.SeedTherapiesAsync(patientIds[0], ["Terapia filtro, \"confermata\""]);
         await Fixture.SeedTherapiesAsync(patientIds[2], ["Terapia esclusa"]);
 
-        await page.GotoAsync("/", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
+        var (context, page) = await NewAuthorizedPageAsync("/");
+        await using var scope = context;
         await FillLiveFieldAsync(page.Locator("#search"), filterToken);
         await Expect(page.GetByText(matchingPrefix)).ToBeVisibleAsync();
         await Expect(page.GetByText(matchingNoTherapyPrefix)).ToBeVisibleAsync();
@@ -188,4 +174,8 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
         Assert.DoesNotContain(otherPrefix, content);
         Assert.Contains("\"Terapia filtro, \"\"confermata\"\"\"", content);
     }
+
+    // The pagers above and below the results have identical accessible names.
+    private static ILocator PageControls(IPage page) =>
+        page.GetByRole(AriaRole.Navigation, new() { Name = "Paginazione" }).First;
 }

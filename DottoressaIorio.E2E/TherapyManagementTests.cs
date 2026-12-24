@@ -11,24 +11,19 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     [Trait("Category", "E2ESmoke")]
     public async Task CreateTherapy_FromTemplate_ShouldShowActionsAndPrint()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..8];
         var templateTitle = $"TPL-PREFILL-{seed}";
         var templateDescription = $"Template Desc {seed}";
         var patientDetails = BuildPatientDetails(seed, "Th");
 
-        await CreateTherapyTemplateAsync(page, templateTitle, templateDescription);
-        var patientId = await CreatePatientWithDetailsAsync(page, patientDetails);
-        await page.GotoAsync($"/patient/{patientId}/",
-            new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
+        await Fixture.SeedTherapyTemplatesAsync([(templateTitle, templateDescription)]);
+        var patientId = await SeedPatientWithDetailsAsync(patientDetails);
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/");
+        await using var scope = context;
         var writeTherapyButton = page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Scrivi terapia" });
         await Expect(writeTherapyButton).ToBeVisibleAsync();
         await writeTherapyButton.ClickAsync();
-        await page.Locator("#TemplateId").WaitForAsync();
+        await Expect(page.GetByTestId("therapy-description-editor").GetByRole(AriaRole.Textbox)).ToBeVisibleAsync();
         Assert.Contains($"/patient/{patientId}/create-therapy", page.Url, StringComparison.Ordinal);
         await AssertPatientContextCollapsedAsync(page, patientDetails);
         await Expect(page.Locator("#TemplateId option").Filter(new LocatorFilterOptions { HasText = templateTitle }))
@@ -52,21 +47,21 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     [Trait("Category", "E2E")]
     public async Task EditTherapy_ShouldPrintLatestChangesAndSaveOnClose()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..8];
         var patientDetails = BuildPatientDetails(seed, "EditTh");
-        var patientId = await CreatePatientWithDetailsAsync(page, patientDetails);
+        var patientId = await SeedPatientWithDetailsAsync(patientDetails);
         var originalDescription = $"THER-ORIG-{seed}";
         var editedDescription = $"THER-EDIT-{seed}";
 
-        await CreateTherapyAsync(page, patientId, originalDescription);
+        await Fixture.SeedTherapiesAsync(patientId, [originalDescription]);
 
-        var row = page.Locator($"//tbody/tr[contains(., '{originalDescription}')]").First;
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/");
+        await using var scope = context;
+
+        var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = originalDescription });
         await Expect(row).ToBeVisibleAsync();
-        await row.Locator("button").Nth(1).ClickAsync();
+        await Expect(row).ToContainTextAsync(originalDescription);
+        await row.GetByRole(AriaRole.Button, new() { Name = "Modifica" }).ClickAsync();
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Modifica terapia");
         await AssertPatientContextCollapsedAsync(page, patientDetails);
         Assert.Equal(["Annulla", "Stampa", "Salva"], await GetTherapyFormActionLabelsAsync(page));
@@ -90,16 +85,16 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     [Trait("Category", "E2E")]
     public async Task EditAndDeleteTherapy_ShouldRemoveRow()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..8];
-        var patientId = await CreatePatientAsync(page, $"EditDelNome{seed}", $"EditDelCog{seed}",
-            $"{seed}.eddel@example.test", "1980-05-05");
+        var patientId = await Fixture.SeedPatientAsync($"EditDelNome{seed}", $"EditDelCog{seed}",
+            $"{seed}.eddel@example.test", new DateTime(1980, 5, 5));
         var description = $"THER-DEL-{seed}";
 
-        await CreateTherapyAsync(page, patientId, description);
+        // Keep one complete manual create, edit and delete journey without a template.
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/create-therapy");
+        await using var scope = context;
+        await FillTherapyDescriptionAsync(page, description);
+        await SubmitCreateTherapyFormAsync(page);
 
         var originalRow = page.GetByRole(AriaRole.Row).Filter(new() { HasText = description });
         await originalRow.GetByRole(AriaRole.Button, new() { Name = "Modifica" }).ClickAsync();
@@ -124,22 +119,17 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     [Trait("Category", "E2E")]
     public async Task CreateTherapy_ClearingTemplateSelection_ShouldClearDescriptionAndSaveClose()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..8];
         var templateTitle = $"TPL-CLEAR-{seed}";
         var templateDescription = $"Template to clear {seed}";
         var manualDescription = $"Manual therapy {seed}";
 
-        await CreateTherapyTemplateAsync(page, templateTitle, templateDescription);
-        var patientId = await CreatePatientAsync(page, $"ClrNome{seed}", $"ClrCognome{seed}", $"{seed}.clr@example.test",
-            "1982-02-02");
+        await Fixture.SeedTherapyTemplatesAsync([(templateTitle, templateDescription)]);
+        var patientId = await Fixture.SeedPatientAsync($"ClrNome{seed}", $"ClrCognome{seed}", $"{seed}.clr@example.test", new DateTime(1982, 2, 2));
 
-        await page.GotoAsync($"/patient/{patientId}/create-therapy",
-            new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/create-therapy");
+        await using var scope = context;
+        await Expect(page.GetByTestId("therapy-description-editor").GetByRole(AriaRole.Textbox)).ToBeVisibleAsync();
 
         await Expect(page.Locator("#TemplateId option").Filter(new LocatorFilterOptions { HasText = templateTitle }))
             .ToHaveCountAsync(1);
@@ -160,25 +150,22 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     [Trait("Category", "E2E")]
     public async Task SearchTherapy_ByDate_ShouldFilterRows()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..8];
-        var patientId = await CreatePatientAsync(page, $"DateNome{seed}", $"DateCog{seed}", $"{seed}.date@example.test",
-            "1986-06-06");
+        var patientId = await Fixture.SeedPatientAsync($"DateNome{seed}", $"DateCog{seed}", $"{seed}.date@example.test", new DateTime(1986, 6, 6));
         var description = $"THER-DATE-{seed}";
         var otherDescription = $"THER-OTHER-{seed}";
         await Fixture.SeedTherapiesAsync(patientId, [otherDescription], new DateTime(2001, 2, 3));
+        await Fixture.SeedTherapiesAsync(patientId, [description], new DateTime(2024, 4, 15));
 
-        await CreateTherapyAsync(page, patientId, description);
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/");
+        await using var scope = context;
 
         var current = page.GetByRole(AriaRole.Row).Filter(new() { HasText = description });
         var other = page.GetByRole(AriaRole.Row).Filter(new() { HasText = otherDescription });
         await Expect(current).ToBeVisibleAsync();
         await Expect(other).ToContainTextAsync("03/02/2001");
-        var currentDate = (await current.GetByRole(AriaRole.Cell).First.InnerTextAsync()).Trim();
-        Assert.NotEqual("03/02/2001", currentDate);
+        const string currentDate = "15/04/2024";
+        await Expect(current.GetByRole(AriaRole.Cell, new() { Name = currentDate })).ToBeVisibleAsync();
         await FillLiveFieldAsync(page.Locator("#therapySearch"), currentDate);
         await Expect(other).ToHaveCountAsync(0);
         await Expect(current).ToBeVisibleAsync();
@@ -188,25 +175,23 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     [Trait("Category", "E2E")]
     public async Task CreateTherapy_WhenTemplateConflicts_ShouldCancelThenAppendAndPersistCombinedContent()
     {
-        var setup = await NewAuthorizedPageAsync();
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..8];
         var firstTemplateTitle = $"TPL-BASE-{seed}";
         var secondTemplateTitle = $"TPL-APPEND-{seed}";
         var firstTemplateDescription = $"Prima parte {seed}";
         var secondTemplateDescription = $"Seconda parte {seed}";
 
-        await CreateTherapyTemplateAsync(page, firstTemplateTitle, firstTemplateDescription);
-        await CreateTherapyTemplateAsync(page, secondTemplateTitle, secondTemplateDescription);
+        await Fixture.SeedTherapyTemplatesAsync([
+            (firstTemplateTitle, firstTemplateDescription),
+            (secondTemplateTitle, secondTemplateDescription)
+        ]);
 
-        var patientId = await CreatePatientAsync(page, $"ConfNome{seed}", $"ConfCognome{seed}",
-            $"{seed}.conf@example.test", "1984-04-04");
+        var patientId = await Fixture.SeedPatientAsync($"ConfNome{seed}", $"ConfCognome{seed}",
+            $"{seed}.conf@example.test", new DateTime(1984, 4, 4));
 
-        await page.GotoAsync($"/patient/{patientId}/create-therapy",
-            new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/create-therapy");
+        await using var scope = context;
+        await Expect(page.GetByTestId("therapy-description-editor").GetByRole(AriaRole.Textbox)).ToBeVisibleAsync();
 
         await page.Locator("#TemplateId").SelectOptionAsync(new SelectOptionValue { Label = firstTemplateTitle });
         await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync(firstTemplateDescription);
@@ -222,7 +207,7 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         await Expect(page.Locator("#TemplateId option:checked")).ToHaveTextAsync(firstTemplateTitle);
 
         await page.Locator("#TemplateId").SelectOptionAsync(new SelectOptionValue { Label = secondTemplateTitle });
-        await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Annulla" }).ClickAsync();
+        await page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Annulla" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
         await Expect(page.Locator("#TemplateId option:checked")).ToHaveTextAsync(firstTemplateTitle);
         await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync(firstTemplateDescription);
@@ -236,26 +221,23 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
 
         await SubmitCreateTherapyFormAsync(page);
 
-        var combinedDescriptionPreview = page.Locator("table tbody tr").First.Locator("td").Nth(1);
+        var combinedDescriptionPreview = page.GetByRole(AriaRole.Cell).Filter(new() { HasText = firstTemplateDescription });
         await Expect(combinedDescriptionPreview).ToContainTextAsync(firstTemplateDescription);
         await Expect(combinedDescriptionPreview).ToContainTextAsync(secondTemplateDescription);
     }
 
-    private static async Task<int> CreatePatientWithDetailsAsync(IPage page, PatientDetails details)
-    {
-        var patientId = await CreatePatientAsync(page, details.FirstName, details.LastName, details.Email, details.DateOfBirth);
-
-        await page.GotoAsync($"/patient/{patientId}/edit/",
-            new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
-        await FillBoundFieldAsync(page.Locator("#PlaceOfBirth"), details.PlaceOfBirth);
-        await page.Locator(details.Gender == "Femmina" ? "#GenderFemale" : "#GenderMale").CheckAsync();
-        await FillBoundFieldAsync(page.Locator("#PhoneNumber"), details.PhoneNumber);
-        await FillBoundFieldAsync(page.Locator("#Notes"), details.Notes);
-        await SubmitEditPatientFormAsync(page);
-
-        return patientId;
-    }
+    private Task<int> SeedPatientWithDetailsAsync(PatientDetails details) =>
+        Fixture.SeedPatientAsync(new DottoressaIorio.Models.Patient
+        {
+            FirstName = details.FirstName,
+            LastName = details.LastName,
+            Email = details.Email,
+            DateOfBirth = details.DateOfBirth,
+            PlaceOfBirth = details.PlaceOfBirth,
+            Gender = details.Gender,
+            PhoneNumber = details.PhoneNumber,
+            Notes = details.Notes
+        });
 
     private static async Task AssertPatientContextCollapsedAsync(IPage page, PatientDetails details)
     {
@@ -298,8 +280,8 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         var email = $"{seed}.{prefix.ToLowerInvariant()}@example.test";
         var phone = $"333{Random.Shared.Next(100000, 999999)}";
         var notes = $"Note terapia {seed}";
-        const string dateOfBirth = "1980-05-05";
-        var age = CalculateAge(new DateTime(1980, 5, 5));
+        var dateOfBirth = new DateTime(1980, 5, 5);
+        var age = CalculateAge(dateOfBirth);
 
         return new PatientDetails(
             firstName,
@@ -329,7 +311,7 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         string FirstName,
         string LastName,
         string Email,
-        string DateOfBirth,
+        DateTime DateOfBirth,
         string PlaceOfBirth,
         string Gender,
         string PhoneNumber,

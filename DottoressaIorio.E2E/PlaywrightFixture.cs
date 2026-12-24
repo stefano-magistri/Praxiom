@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Net;
 using System.Net.Sockets;
+using DottoressaIorio.Models;
 using DottoressaIorio.Services.Licensing;
 using DottoressaIorio.Services.SqlLiteEncryption;
 using Microsoft.Data.Sqlite;
@@ -77,8 +78,20 @@ public sealed class PlaywrightFixture : IAsyncLifetime
     /// <summary>
     /// Seeds test patients directly into the temporary SQLite database.
     /// </summary>
-    public async Task<IReadOnlyList<int>> SeedPatientsAsync(
-        IEnumerable<(string FirstName, string LastName, string Email, DateTime DateOfBirth)> patients)
+    public Task<IReadOnlyList<int>> SeedPatientsAsync(
+        IEnumerable<(string FirstName, string LastName, string Email, DateTime DateOfBirth)> patients) =>
+        InsertPatientsAsync(patients.Select(p => new Patient
+        {
+            FirstName = p.FirstName, LastName = p.LastName, Email = p.Email, DateOfBirth = p.DateOfBirth
+        }));
+
+    public async Task<int> SeedPatientAsync(Patient patient) =>
+        (await InsertPatientsAsync([patient])).Single();
+
+    public async Task<int> SeedPatientAsync(string firstName, string lastName, string email, DateTime dateOfBirth) =>
+        (await SeedPatientsAsync([(firstName, lastName, email, dateOfBirth)])).Single();
+
+    private async Task<IReadOnlyList<int>> InsertPatientsAsync(IEnumerable<Patient> patients)
     {
         using var connection = CreateTestDatabaseConnection();
         using var transaction = connection.BeginTransaction();
@@ -93,14 +106,18 @@ public sealed class PlaywrightFixture : IAsyncLifetime
                                   ("Title", "FirstName", "LastName", "DateOfBirth", "PlaceOfBirth", "Gender", "PhoneNumber",
                                    "Email", "Notes", "CreatedDate", "EditDate", "Deleted")
                                   VALUES
-                                  (NULL, $firstName, $lastName, $dateOfBirth, NULL, NULL, NULL,
-                                   $email, NULL, $createdDate, NULL, 0);
+                                  (NULL, $firstName, $lastName, $dateOfBirth, $placeOfBirth, $gender, $phone,
+                                   $email, $notes, $createdDate, NULL, 0);
                                   SELECT last_insert_rowid();
                                   """;
             command.Parameters.AddWithValue("$firstName", patient.FirstName);
             command.Parameters.AddWithValue("$lastName", patient.LastName);
             command.Parameters.AddWithValue("$dateOfBirth", patient.DateOfBirth);
-            command.Parameters.AddWithValue("$email", patient.Email);
+            command.Parameters.AddWithValue("$placeOfBirth", (object?)patient.PlaceOfBirth ?? DBNull.Value);
+            command.Parameters.AddWithValue("$gender", (object?)patient.Gender ?? DBNull.Value);
+            command.Parameters.AddWithValue("$phone", (object?)patient.PhoneNumber ?? DBNull.Value);
+            command.Parameters.AddWithValue("$notes", (object?)patient.Notes ?? DBNull.Value);
+            command.Parameters.AddWithValue("$email", (object?)patient.Email ?? DBNull.Value);
             command.Parameters.AddWithValue("$createdDate", DateTime.UtcNow);
 
             patientIds.Add(Convert.ToInt32((long)(await command.ExecuteScalarAsync()
