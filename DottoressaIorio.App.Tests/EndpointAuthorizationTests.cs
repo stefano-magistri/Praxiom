@@ -41,8 +41,20 @@ public class EndpointAuthorizationTests
     [InlineData(Pdf, "Development", true, null, 401)]
     [InlineData(Csv, "Development", false, null, 204)]
     [InlineData(Pdf, "Development", false, null, 204)]
-    public async Task PatientDownloads_RespectConfiguredAccess(
+    [InlineData(Csv, "Azure", false, null, 204)]
+    [InlineData(Pdf, "Azure", false, null, 204)]
+    public Task PatientDownloads_RespectConfiguredAccess(
         string path, string environment, bool negotiate, string? username, int expectedStatus)
+        => AssertAccessAsync(path, environment, negotiate, username, expectedStatus);
+
+    [Theory]
+    [InlineData(Csv)]
+    [InlineData(Pdf)]
+    public Task PatientDownloads_ChallengeUnauthenticatedMatchingIdentity(string path)
+        => AssertAccessAsync(path, "Production", true, null, 401, unauthenticatedName: Allowed);
+
+    private static async Task AssertAccessAsync(string path, string environment, bool negotiate,
+        string? username, int expectedStatus, string? unauthenticatedName = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.Logging.ClearProviders();
@@ -84,6 +96,9 @@ public class EndpointAuthorizationTests
         request.Request.Method = HttpMethods.Get;
         request.Request.Path = path;
         request.Items[typeof(TestHandler)] = username;
+        // Supply a name claim without an authentication ticket or authentication type.
+        if (unauthenticatedName != null)
+            request.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, unauthenticatedName)]));
         await ((IApplicationBuilder)app).Build()(request);
 
         var route = Assert.IsType<RouteEndpoint>(request.GetEndpoint());

@@ -37,7 +37,7 @@ public static class PdfEndpointsExtensions
                 $"inline; filename=\"{quotedFilename}\"; filename*=UTF-8''{Uri.EscapeDataString(filename)}";
 
             return Results.File(pdfBytes, "application/pdf");
-        });
+        }).RequireAuthorization("SpecificUserOnly");
 
         return app;
     }
