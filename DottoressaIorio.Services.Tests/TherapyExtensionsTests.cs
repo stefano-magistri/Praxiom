@@ -5,6 +5,7 @@ namespace DottoressaIorio.Services.Tests;
 /// <summary>
 /// Contains unit tests for the TherapyExtensions class.
 /// </summary>
+[Trait("Category", "Unit")]
 public class TherapyExtensionsTests
 {
     /// <summary>

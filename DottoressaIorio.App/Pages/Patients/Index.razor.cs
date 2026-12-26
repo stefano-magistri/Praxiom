@@ -20,11 +20,6 @@ public class PatientsBase : ComponentBase
     protected readonly int PageSize = 10; // Number of patients per page
 
     /// <summary>
-    ///     Cached list of all patients loaded from the repository.
-    /// </summary>
-    private IList<Patient> patients;
-
-    /// <summary>
     ///     Repository used to query patient data.
     /// </summary>
     [Inject]
@@ -51,9 +46,9 @@ public class PatientsBase : ComponentBase
     protected IList<Patient> DisplayedPatients { get; set; }
 
     /// <summary>
-    ///     The list of patients matching the current search term.
+    ///     Number of matching patients across all pages.
     /// </summary>
-    protected IList<Patient> FilteredPatients { get; set; }
+    protected int FilteredPatientCount { get; set; }
 
     /// <summary>
     ///     The current page number (1-based).
@@ -61,9 +56,9 @@ public class PatientsBase : ComponentBase
     protected int CurrentPage { get; set; } = 1;
 
     /// <summary>
-    ///     The total number of pages based on <see cref="FilteredPatients" /> and <see cref="PageSize" />.
+    ///     The total number of pages based on <see cref="FilteredPatientCount" /> and <see cref="PageSize" />.
     /// </summary>
-    protected int TotalPages => (int)Math.Ceiling((double)FilteredPatients.Count / PageSize);
+    protected int TotalPages => (int)Math.Ceiling((double)FilteredPatientCount / PageSize);
 
     /// <summary>
     ///     The current search term used to filter patients.
@@ -78,7 +73,6 @@ public class PatientsBase : ComponentBase
     {
         await LicenseService.InitializeAsync();
         CreationInlineMessage = await LicenseService.GetPatientCreationBlockMessageAsync() ?? string.Empty;
-        patients = await Repository.GetAllOrderedAsync();
         await UpdateDisplayedPatients();
     }
 
@@ -89,18 +83,8 @@ public class PatientsBase : ComponentBase
     /// <returns>A task representing the asynchronous operation.</returns>
     protected async Task UpdateDisplayedPatients()
     {
-        await FilterPatientsBySearchTermAsync();
         var startIndex = (CurrentPage - 1) * PageSize;
-        DisplayedPatients = FilteredPatients.Skip(startIndex).Take(PageSize).ToList();
-    }
-
-    /// <summary>
-    ///     Filters patients using the current <see cref="SearchTerm" />.
-    /// </summary>
-    /// <returns>A task representing the asynchronous operation.</returns>
-    protected async Task FilterPatientsBySearchTermAsync()
-    {
-        FilteredPatients = await Repository.SearchPatientsAsync(SearchTerm);
+        (DisplayedPatients, FilteredPatientCount) = await Repository.SearchPatientPageAsync(SearchTerm, startIndex, PageSize);
     }
 
     /// <summary>

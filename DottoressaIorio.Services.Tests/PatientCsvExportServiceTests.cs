@@ -4,6 +4,7 @@ using DottoressaIorio.Services.Patients;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class PatientCsvExportServiceTests
 {
     private readonly PatientCsvExportService _service = new();
@@ -24,6 +25,32 @@ public class PatientCsvExportServiceTests
         var lines = SplitLines(csv);
 
         Assert.Equal("Nome;Cognome;DataNascita;Eta;DataTerapia;DescrizioneTerapia;DataCreazione", lines[2]);
+        Assert.Empty(lines[1]);
+        Assert.Equal(3, lines.Length);
+    }
+
+    [Fact]
+    public void GenerateCsv_ShouldKeepColumnsAndOrderForMissingDatesAndSameDayVisits()
+    {
+        var date = new DateTime(2025, 2, 1);
+        var withoutVisits = new Patient { FirstName = "Zoe", LastName = "Rossi", CreatedDate = date };
+        var withVisits = new Patient
+        {
+            FirstName = "Ada", LastName = "Rossi", CreatedDate = date,
+            Therapies =
+            [
+                new Therapy { TherapyId = 4, CreatedDate = date, Description = "Prima" },
+                new Therapy { TherapyId = 5, CreatedDate = date, Description = "Dose; \"sera\"\nDopo cena" }
+            ]
+        };
+
+        var lines = SplitLines(GetCsvText(_service.GenerateCsv([withoutVisits, withVisits])));
+        Assert.Equal([
+            "Ada;Rossi;;;01/02/2025;\"Dose; \"\"sera\"\"\nDopo cena\";01/02/2025",
+            "Ada;Rossi;;;01/02/2025;Prima;01/02/2025",
+            "",
+            "Zoe;Rossi;;;;;01/02/2025"
+        ], lines[3..]);
     }
 
     [Fact]
@@ -267,10 +294,6 @@ public class PatientCsvExportServiceTests
     public void GenerateCsv_ShouldIncludeCalculatedAgeCorrectly()
     {
         var dateOfBirth = DateTime.Today.AddYears(-40);
-        if (dateOfBirth > DateTime.Today)
-        {
-            dateOfBirth = dateOfBirth.AddDays(-1);
-        }
 
         var patient = CreatePatient(
             "Mario",
@@ -286,9 +309,7 @@ public class PatientCsvExportServiceTests
 
         var csv = GetCsvText(_service.GenerateCsv([patient]));
         var dataLine = SplitLines(csv)[3];
-        var expectedAge = PatientAgeCalculator.CalculateAge(dateOfBirth);
-
-        Assert.Contains($";{expectedAge};", dataLine);
+        Assert.Equal("40", dataLine.Split(';')[3]);
     }
 
     private static string GetCsvText(byte[] bytes)

@@ -103,18 +103,25 @@ public sealed class LicenseService(
 
     private LicenseStatus? current;
 
+    // Only persisted trials follow the clock. Explicit launch modes keep their forced status.
+    private DateTime? TimedTrialExpiryUtc => launchOverride.Mode == LicenseLaunchMode.None ? TrialExpiresUtc : null;
+
     public bool IsLicensed => current?.IsLicensed ?? false;
     public bool IsTrial => current?.IsTrial ?? false;
-    public bool IsTrialExpired => current?.IsTrialExpired ?? false;
+    public bool IsTrialExpired => TimedTrialExpiryUtc is { } expiry
+        ? timeProvider.GetUtcNow().UtcDateTime > expiry
+        : current?.IsTrialExpired ?? false;
     public DateTime? TrialExpiresUtc => current?.TrialExpiresUtc;
-    public int? RemainingTrialDays => current?.RemainingTrialDays;
+    public int? RemainingTrialDays => TimedTrialExpiryUtc is { } expiry
+        ? CalculateRemainingTrialDays(expiry)
+        : current?.RemainingTrialDays;
     public string StatusLabel => IsLicensed ? "Licenziato" : IsTrialExpired ? "Scaduto" : IsTrial ? "Versione di prova" : "Non disponibile";
     string ILicenseService.TrialExpiredMessage => TrialExpiredMessage;
     string ILicenseService.TrialExpiredCreationMessage => TrialExpiredCreationMessage;
     public string TrialLimitsSummary => TrialLimitsSummaryText;
 
     /// <summary>
-    /// Initializes the cached license state for the current application lifetime.
+    /// Caches validation and the trial deadline for this service scope.
     /// </summary>
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -160,13 +167,10 @@ public sealed class LicenseService(
             await clinicSettingsRepository.SaveAsync(settings);
         }
 
-        var trialExpiresUtc = settings.TrialStartUtc.Value.AddDays(TrialDurationDays);
         current = new LicenseStatus
         {
             IsTrial = true,
-            IsTrialExpired = timeProvider.GetUtcNow().UtcDateTime > trialExpiresUtc,
-            TrialExpiresUtc = trialExpiresUtc,
-            RemainingTrialDays = CalculateRemainingTrialDays(trialExpiresUtc)
+            TrialExpiresUtc = settings.TrialStartUtc.Value.AddDays(TrialDurationDays)
         };
     }
 

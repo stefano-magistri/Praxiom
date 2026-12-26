@@ -7,7 +7,6 @@ namespace DottoressaIorio.E2E;
 public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]
-    [Trait("Category", "E2E")]
     [Trait("Category", "E2ESmoke")]
     public async Task CrudTerapiaPrecompilata_ShouldCreateEditAndDelete()
     {
@@ -29,10 +28,11 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
         await SubmitTemplateFormAsync(page);
 
         await FilterTemplatesAsync(page, addedTitle);
-        var addedRow = page.Locator($"//tbody/tr[contains(., '{addedTitleDisplayed}')]").First;
+        var addedRow = page.GetByRole(AriaRole.Row).Filter(new() { HasText = addedTitleDisplayed });
         await Expect(addedRow).ToBeVisibleAsync();
+        await Expect(addedRow).ToContainTextAsync(addedTitleDisplayed);
 
-        await addedRow.Locator("button").First.ClickAsync();
+        await addedRow.GetByRole(AriaRole.Button, new() { Name = "Modifica" }).ClickAsync();
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Modifica terapia precompilata");
         await Expect(page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Annulla" })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Salva" })).ToBeVisibleAsync();
@@ -44,10 +44,11 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Terapie precompilate");
 
         await FilterTemplatesAsync(page, editedTitle);
-        var editedRow = page.Locator($"//tbody/tr[contains(., '{editedTitleDisplayed}')]").First;
+        var editedRow = page.GetByRole(AriaRole.Row).Filter(new() { HasText = editedTitleDisplayed });
         await Expect(editedRow).ToBeVisibleAsync();
+        await Expect(editedRow).ToContainTextAsync(editedTitleDisplayed);
 
-        await editedRow.Locator("button").Nth(1).ClickAsync();
+        await editedRow.GetByRole(AriaRole.Button, new() { Name = "Elimina" }).ClickAsync();
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Rimuovi terapia precompilata");
         await Expect(page.GetByTestId("therapy-template-summary-card")).ToBeVisibleAsync();
         await Expect(page.GetByTestId("therapy-template-summary-title")).ToHaveTextAsync(editedTitle);
@@ -57,11 +58,11 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Terapie precompilate");
 
         await FilterTemplatesAsync(page, editedTitle);
-        await Expect(page.Locator($"//tbody/tr[contains(., '{editedTitleDisplayed}')]")).ToHaveCountAsync(0);
+        await Expect(page.GetByText("Nessuna terapia precompilata trovata.")).ToBeVisibleAsync();
+        await Expect(editedRow).ToHaveCountAsync(0);
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task AggiungiTerapiaPrecompilata_ShouldCreateTemplate()
     {
         var setup = await NewAuthorizedPageAsync("/therapy-templates");
@@ -79,11 +80,12 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
         await SubmitTemplateFormAsync(page);
 
         await FilterTemplatesAsync(page, title);
-        await Expect(page.Locator($"//tbody/tr[contains(., '{titleDisplayed}')]").First).ToBeVisibleAsync();
+        var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = titleDisplayed });
+        await Expect(row).ToBeVisibleAsync();
+        await Expect(row).ToContainTextAsync(titleDisplayed);
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task AggiungiTerapiaPrecompilata_DuplicateTitle_ShouldStayOnCreateAndShowWarning()
     {
         var setup = await NewAuthorizedPageAsync("/create-therapy-template");
@@ -98,11 +100,8 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
         await FillTemplateDescriptionAsync(page, description);
         await SubmitTemplateFormAsync(page);
 
-        await page.GotoAsync("/create-therapy-template", new PageGotoOptions
-        {
-            WaitUntil = WaitUntilState.NetworkIdle
-        });
-        await WaitForInteractiveReadyAsync(page);
+        await page.GetByTestId("create-therapy-template-page-link").ClickAsync();
+        await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Nuova terapia precompilata");
         await FillBoundFieldAsync(page.Locator("#Title"), title);
         await FillTemplateDescriptionAsync(page, $"Another description {seed}");
         await SubmitTemplateFormExpectDuplicateAsync(page);
@@ -111,13 +110,8 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task EditTemplate_WithFormattedDescription_ShouldKeepFormattingAfterSaveAndReopen()
     {
-        var setup = await NewAuthorizedPageAsync("/therapy-templates");
-        await using var context = setup.Context;
-        var page = setup.Page;
-
         var seed = Guid.NewGuid().ToString("N")[..8];
         var title = $"Rich Template {seed}";
 
@@ -125,14 +119,14 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
             (title, "<p><strong>Mattina</strong></p><ul><li>Acqua</li></ul>")
         ]);
 
-        await page.GotoAsync("/therapy-templates", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
-        await WaitForInteractiveReadyAsync(page);
+        var (context, page) = await NewAuthorizedPageAsync("/therapy-templates");
+        await using var scope = context;
         await FilterTemplatesAsync(page, title);
 
-        var row = page.Locator("table tbody tr").First;
+        var row = page.GetByRole(AriaRole.Row).Filter(new() { HasText = title });
         await Expect(row).ToBeVisibleAsync();
         await Expect(row).ToContainTextAsync("Rich Template");
-        await row.Locator("button").First.ClickAsync();
+        await row.GetByRole(AriaRole.Button, new() { Name = "Modifica" }).ClickAsync();
 
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Modifica terapia precompilata");
         await Expect(page.GetByTestId("template-description-editor").Locator(".ql-editor strong"))
@@ -144,9 +138,8 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
 
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Terapie precompilate");
         await FilterTemplatesAsync(page, title);
-        row = page.Locator("table tbody tr").First;
         await Expect(row).ToContainTextAsync("Rich Template");
-        await row.Locator("button").First.ClickAsync();
+        await row.GetByRole(AriaRole.Button, new() { Name = "Modifica" }).ClickAsync();
 
         await Expect(page.GetByTestId("template-description-editor").Locator(".ql-editor strong"))
             .ToContainTextAsync("Mattina");

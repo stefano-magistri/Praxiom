@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Unit")]
 public class ValidationExceptionMapperTests
 {
     [Fact]

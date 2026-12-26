@@ -59,7 +59,7 @@ public sealed class OnlineBackupService(
                 using var destinationConnection = connectionFactory.CreateDestinationConnection(backupPath);
                 sourceConnection.BackupDatabase(destinationConnection);
 
-                ApplyRetention();
+                ApplyRetentionForDirectory(options.BackupDirectoryPath);
                 MirrorBackupToOneDrive(backupPath);
 
                 await stateStore.WriteSuccessAsync(nowUtc, cancellationToken);
@@ -130,17 +130,6 @@ public sealed class OnlineBackupService(
         return Path.Combine(options.BackupDirectoryPath, fileName);
     }
 
-    private void ApplyRetention()
-    {
-        ApplyRetentionForDirectory(options.BackupDirectoryPath);
-
-        var oneDriveBackupRoot = ResolveOneDriveBackupRoot();
-        if (!string.IsNullOrWhiteSpace(oneDriveBackupRoot))
-        {
-            ApplyRetentionForDirectory(oneDriveBackupRoot);
-        }
-    }
-
     private void ApplyRetentionForDirectory(string backupDirectoryPath)
     {
         if (options.RetentionCount <= 0 || !Directory.Exists(backupDirectoryPath))
@@ -172,30 +161,30 @@ public sealed class OnlineBackupService(
 
     private void MirrorBackupToOneDrive(string localBackupPath)
     {
-        if (!options.EnableOneDriveMirror)
-        {
-            return;
-        }
-
-        var oneDriveBackupRoot = ResolveOneDriveBackupRoot();
-        if (string.IsNullOrWhiteSpace(oneDriveBackupRoot))
-        {
-            logger.LogWarning("OneDrive path not available. Local backup still created at {BackupPath}.", localBackupPath);
-            return;
-        }
-
-        var backupFileName = Path.GetFileName(localBackupPath);
-        var oneDriveBackupPath = Path.Combine(oneDriveBackupRoot, backupFileName);
-
         try
         {
-            Directory.CreateDirectory(oneDriveBackupRoot);
-            File.Copy(localBackupPath, oneDriveBackupPath, overwrite: true);
-            logger.LogInformation("OneDrive mirror backup copied to {BackupPath}.", oneDriveBackupPath);
+            var oneDriveBackupRoot = ResolveOneDriveBackupRoot();
+            if (string.IsNullOrWhiteSpace(oneDriveBackupRoot))
+            {
+                if (options.EnableOneDriveMirror)
+                    logger.LogWarning("OneDrive path not available. Local backup still created at {BackupPath}.", localBackupPath);
+                return;
+            }
+
+            if (options.EnableOneDriveMirror)
+            {
+                var destination = Path.Combine(oneDriveBackupRoot, Path.GetFileName(localBackupPath));
+                Directory.CreateDirectory(oneDriveBackupRoot);
+                File.Copy(localBackupPath, destination, overwrite: true);
+                logger.LogInformation("OneDrive mirror backup copied to {BackupPath}.", destination);
+            }
+
+            // Count the new copy, and keep pruning existing mirrors when copying is disabled.
+            ApplyRetentionForDirectory(oneDriveBackupRoot);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "Could not mirror backup to OneDrive path {BackupPath}.", oneDriveBackupPath);
+            logger.LogWarning(ex, "Could not complete OneDrive backup or retention. Local backup: {BackupPath}.", localBackupPath);
         }
     }
 
@@ -214,7 +203,7 @@ public sealed class OnlineBackupService(
             Environment.GetEnvironmentVariable("OneDriveConsumer"),
             Environment.GetEnvironmentVariable("OneDriveCommercial"),
             Environment.GetEnvironmentVariable("OneDrive"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OneDrive")
+            Path.Combine(options.GetUserProfilePath(), "OneDrive")
         });
 
         oneDriveCandidates.AddRange(GetUserProfileOneDriveCandidates());
@@ -243,9 +232,9 @@ public sealed class OnlineBackupService(
         return Path.Combine(existingCandidates[0], options.OneDriveBackupRelativePath);
     }
 
-    private static IEnumerable<string> GetUserProfileOneDriveCandidates()
+    private IEnumerable<string> GetUserProfileOneDriveCandidates()
     {
-        var usersRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "..");
+        var usersRoot = Path.Combine(options.GetUserProfilePath(), "..");
         string normalizedUsersRoot;
         try
         {

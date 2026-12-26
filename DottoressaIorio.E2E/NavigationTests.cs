@@ -6,7 +6,6 @@ namespace DottoressaIorio.E2E;
 public sealed class NavigationTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]
-    [Trait("Category", "E2E")]
     [Trait("Category", "E2ESmoke")]
     public async Task Navigazione_ShouldMatchSeleniumFlow()
     {

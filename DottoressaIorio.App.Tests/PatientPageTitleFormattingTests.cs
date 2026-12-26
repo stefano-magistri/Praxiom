@@ -3,6 +3,7 @@ using System.Reflection;
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Unit")]
 public class PatientPageTitleFormattingTests
 {
     [Fact]

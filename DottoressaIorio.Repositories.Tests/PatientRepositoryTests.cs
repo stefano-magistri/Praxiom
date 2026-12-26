@@ -9,6 +9,7 @@ namespace DottoressaIorio.App.Repository.Tests.Repositories;
 /// <summary>
 ///     Contains unit tests for the PatientRepository class, testing patient-specific repository operations.
 /// </summary>
+[Trait("Category", "Unit")]
 public class PatientRepositoryTests : IDisposable, IAsyncDisposable
 {
     private readonly ApplicationDbContext _context;
@@ -70,29 +71,30 @@ public class PatientRepositoryTests : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
-    ///     Tests that the SearchPatientsAsync method returns the expected number of results for various search terms.
+    ///     Checks the exact ordered result, including exclusion of nonmatches and deleted patients.
     /// </summary>
     /// <param name="searchTerm">The term to search for.</param>
-    /// <param name="expectedCount">The expected number of results.</param>
+    /// <param name="expectedIds">The only patients that should be returned, in order.</param>
     [Theory]
     [InlineData("John", 1)]
-    [InlineData(null, 2)]
-    [InlineData("NonExistent", 0)]
-    [InlineData("Deleted", 0)]
-    [InlineData("jane", 1)]
-    [InlineData("jane smith", 1)]
-    [InlineData("smith jane", 1)]
-    public async Task SearchPatientsAsync_ShouldReturnExpectedResults(string searchTerm, int expectedCount)
+    [InlineData(null, 1, 2)]
+    [InlineData("NonExistent")]
+    [InlineData("Deleted")]
+    [InlineData("jane", 2)]
+    [InlineData("jane smith", 2)]
+    [InlineData("smith jane", 2)]
+    public async Task SearchPatientsAsync_ShouldReturnExpectedResults(string? searchTerm, params int[] expectedIds)
     {
         var result = await SearchPatientsAsync(searchTerm);
-        Assert.Equal(expectedCount, result.Count);
+        Assert.Equal(expectedIds, result.Select(patient => patient.PatientId));
     }
 
     [Theory]
-    [InlineData("John")]
-    [InlineData("jane smith")]
-    [InlineData("")]
-    public async Task SearchPatientsWithTherapiesAsync_ShouldUseSameFilteringRulesAsPatientsList(string? searchTerm)
+    [InlineData("John", 1)]
+    [InlineData("jane smith", 2)]
+    [InlineData("", 2, 1)]
+    public async Task SearchPatientsWithTherapiesAsync_ShouldUseSameFilteringRulesAsPatientsList(
+        string searchTerm, params int[] expectedIds)
     {
         await SeedPatientsAsync();
         _context.Therapies.AddRange(
@@ -112,14 +114,21 @@ public class PatientRepositoryTests : IDisposable, IAsyncDisposable
             });
         await _context.SaveChangesAsync();
 
+        _context.ChangeTracker.Clear();
         var repository = new PatientRepository(_context);
-
         var listResults = await repository.SearchPatientsAsync(searchTerm);
+        Assert.Equal(expectedIds, listResults.Select(p => p.PatientId));
+        _context.ChangeTracker.Clear();
         var exportResults = await repository.SearchPatientsWithTherapiesAsync(searchTerm);
 
-        Assert.Equal(listResults.Select(p => p.PatientId), exportResults.Select(p => p.PatientId));
-        Assert.All(exportResults, patient => Assert.NotNull(patient.Therapies));
-        Assert.Equal(exportResults.Count, exportResults.Sum(patient => patient.Therapies.Count));
+        Assert.Equal(expectedIds, exportResults.Select(p => p.PatientId));
+        Assert.All(exportResults, patient =>
+        {
+            var therapy = Assert.Single(patient.Therapies);
+            Assert.Equal(patient.PatientId, therapy.PatientId);
+            Assert.Equal(patient.PatientId == 1 ? 10 : 11, therapy.TherapyId);
+            Assert.Equal(patient.PatientId == 1 ? "Therapy A" : "Therapy B", therapy.Description);
+        });
     }
 
     /// <summary>

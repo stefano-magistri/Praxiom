@@ -6,6 +6,7 @@ using Moq;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Integration")]
 public class PdfHeaderSettingsTests
 {
     [Fact]
