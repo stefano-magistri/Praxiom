@@ -43,6 +43,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- Compile the actual backup implementation against the isolated profile lookup in this assembly. -->
+    <Compile Include="../DottoressaIorio.Services/Backup/OnlineBackupService.cs" Link="Backup/OnlineBackupService.cs" />
   </ItemGroup>
 
 </Project>
