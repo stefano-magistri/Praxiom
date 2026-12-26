@@ -7,6 +7,7 @@ using AuthorizationExtensions = DottoressaIorio.App.Middleware.AuthorizationExte
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Unit")]
 public class AuthorizationExtensionsTests
 {
     private const string Allowed = @"DOMAIN\user";

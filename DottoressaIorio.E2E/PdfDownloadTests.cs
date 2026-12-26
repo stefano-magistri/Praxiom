@@ -7,7 +7,6 @@ namespace DottoressaIorio.E2E;
 public sealed class PdfDownloadTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task DownloadTherapyPdf_ShouldOpenPdfInNewTab()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];

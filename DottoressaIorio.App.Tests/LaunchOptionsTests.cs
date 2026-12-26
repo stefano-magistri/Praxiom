@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Unit")]
 public class LaunchOptionsTests
 {
     [Fact]

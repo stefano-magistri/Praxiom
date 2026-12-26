@@ -3,6 +3,7 @@ using DottoressaIorio.Services.Therapies;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class TherapyDraftServiceTests
 {
     [Fact]

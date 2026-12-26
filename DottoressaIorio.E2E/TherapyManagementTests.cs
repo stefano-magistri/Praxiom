@@ -7,7 +7,6 @@ namespace DottoressaIorio.E2E;
 public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]
-    [Trait("Category", "E2E")]
     [Trait("Category", "E2ESmoke")]
     public async Task CreateTherapy_FromTemplate_ShouldShowActionsAndPrint()
     {
@@ -49,7 +48,6 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task DuplicateTherapy_ShouldSaveAndPrintIndependentRichTextCopyForSamePatient()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -92,7 +90,6 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task DuplicateTherapy_FromAnotherPatient_ShouldStartBlankAndKeepRecordsSeparate()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -125,7 +122,6 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task EditTherapy_ShouldPrintLatestChangesAndSaveOnClose()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -163,7 +159,6 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task EditAndDeleteTherapy_ShouldRemoveRow()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -211,7 +206,6 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task CreateTherapy_ClearingTemplateSelection_ShouldClearDescriptionAndSaveClose()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -242,7 +236,6 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task SearchTherapy_ByDate_ShouldFilterRows()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -267,7 +260,6 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task CreateTherapy_WhenTemplateConflicts_ShouldCancelThenAppendAndPersistCombinedContent()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];

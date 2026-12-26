@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class LocalLicenseServiceTests
 {
     [Fact]

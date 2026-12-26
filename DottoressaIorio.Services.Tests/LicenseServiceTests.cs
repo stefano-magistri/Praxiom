@@ -12,6 +12,7 @@ using Moq;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Integration")]
 public class LicenseServiceTests
 {
     [Fact]
@@ -287,7 +288,6 @@ public class LicenseServiceTests
     }
 
     [Theory]
-    [Trait("Category", "Integration")]
     [InlineData(-1, false, 1)]
     [InlineData(0, false, 0)]
     [InlineData(1, true, 0)]
@@ -312,7 +312,6 @@ public class LicenseServiceTests
     }
 
     [Theory]
-    [Trait("Category", "Integration")]
     [InlineData("patient")]
     [InlineData("template")]
     [InlineData("therapy")]
@@ -354,7 +353,6 @@ public class LicenseServiceTests
     }
 
     [Theory]
-    [Trait("Category", "Integration")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task StatusReads_ReflectElapsedTimeWithoutRevalidatingOrReloadingSettings(bool licensed)
@@ -400,7 +398,6 @@ public class LicenseServiceTests
     }
 
     [Fact]
-    [Trait("Category", "Integration")]
     public async Task TrialLimits_CountOnlyActiveRecordsAndReleaseCapacityIndependently()
     {
         await using var fixture = await TestDbFixture.CreateAsync();
@@ -435,7 +432,6 @@ public class LicenseServiceTests
     }
 
     [Theory]
-    [Trait("Category", "Integration")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Production_SignedActivationAcrossRestarts_PreservesOriginalTrial(bool expired)

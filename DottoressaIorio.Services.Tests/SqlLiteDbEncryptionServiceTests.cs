@@ -30,6 +30,7 @@ public class SqlLiteDbEncryptionServiceTests
     /// When no encryption key is provided, the service should point to the unencrypted DB file.
     /// </summary>
     [Fact]
+    [Trait("Category", "Unit")]
     public void GetConnectionString_NoEncryptionKey_UsesUnencryptedDatabase()
     {
         // Arrange
@@ -48,6 +49,7 @@ public class SqlLiteDbEncryptionServiceTests
     /// When an encryption key is provided, the service should use the encrypted database file.
     /// </summary>
     [Fact]
+    [Trait("Category", "Unit")]
     public void GetConnectionString_WithEncryptionKey_UsesEncryptedDatabase()
     {
         // Arrange
@@ -139,6 +141,7 @@ public class SqlLiteDbEncryptionServiceTests
     }
 
     [Fact]
+    [Trait("Category", "Integration")]
     public void ResolveKey_LocalStoragePresent_ReturnsStoredKey()
     {
         var tempDir = CreateTempDirectory();
@@ -161,6 +164,7 @@ public class SqlLiteDbEncryptionServiceTests
     }
 
     [Fact]
+    [Trait("Category", "Integration")]
     public void ResolveKey_NonDevelopmentWithoutConfiguredOrLocalKey_ThrowsClearError()
     {
         var tempDir = CreateTempDirectory();
@@ -181,6 +185,7 @@ public class SqlLiteDbEncryptionServiceTests
     }
 
     [Fact]
+    [Trait("Category", "Integration")]
     public void ResolveKey_DevelopmentWithoutLocalStorage_FallsBackToConfiguration()
     {
         var tempDir = CreateTempDirectory();
@@ -204,6 +209,7 @@ public class SqlLiteDbEncryptionServiceTests
     }
 
     [Fact]
+    [Trait("Category", "Integration")]
     public void ResolveKey_ProductionExplicitEmptyConfiguration_DisablesEncryption()
     {
         var tempDir = CreateTempDirectory();
@@ -230,6 +236,7 @@ public class SqlLiteDbEncryptionServiceTests
     }
 
     [Fact]
+    [Trait("Category", "Integration")]
     public void ResolveKey_DevelopmentExplicitEmptyConfiguration_OverridesLocalStorage()
     {
         var tempDir = CreateTempDirectory();
@@ -294,9 +301,9 @@ public class SqlLiteDbEncryptionServiceTests
     }
 
     [Theory]
+    [Trait("Category", "Integration")]
     [InlineData(false)]
     [InlineData(true)]
-    [Trait("Category", "Integration")]
     public async Task PatientSearch_ShouldMatchUnicodeAcrossReopenedContextConnections(bool encrypted)
     {
         var root = CreateTempDirectory();
@@ -516,6 +523,7 @@ public class SqlLiteDbEncryptionServiceTests
 
     [WindowsFact]
     [Trait("Category", "Integration")]
+    [Trait("OS", "Windows")]
     public void ResolveKey_MachineProtectedSecret_RoundTripsUtf8AndRejectsBlankKey()
     {
         if (!OperatingSystem.IsWindows())

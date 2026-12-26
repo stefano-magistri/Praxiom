@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Microsoft.Playwright;
 using UglyToad.PdfPig;
 using static Microsoft.Playwright.Assertions;
@@ -9,6 +10,8 @@ namespace DottoressaIorio.E2E;
 /// <summary>
 /// Provides common Playwright helpers for authenticated end-to-end scenarios.
 /// </summary>
+[Trait("Category", "E2E")]
+[Trait("OS", "Windows")]
 public abstract class E2eTestBase(PlaywrightFixture fixture)
 {
     protected PlaywrightFixture Fixture { get; } = fixture;
@@ -16,11 +19,28 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
     /// <summary>
     /// Creates a browser page and waits for the authenticated shell to become interactive.
     /// </summary>
-    protected async Task<(IBrowserContext Context, IPage Page)> NewAuthorizedPageAsync(
-        string path = "/", PlaywrightFixture? host = null)
+    protected async Task<(PageSession Context, IPage Page)> NewAuthorizedPageAsync(
+        string path = "/", PlaywrightFixture? host = null, [CallerMemberName] string test = "")
     {
-        var context = await (host ?? Fixture).NewContextAsync();
-        var page = await context.NewPageAsync();
+        var fixtureHost = host ?? Fixture;
+        var context = await fixtureHost.NewContextAsync();
+        var session = new PageSession(context, fixtureHost.Settings.BaseUrl, test);
+        try
+        {
+            var page = await context.NewPageAsync();
+            session.Observe(page);
+            await InitializePageAsync(page, path);
+            return (session, page);
+        }
+        catch
+        {
+            await session.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task InitializePageAsync(IPage page, string path)
+    {
         // InteractiveServer replaces the prerendered main element. Capture it before
         // navigation so even a fast circuit connection cannot race the readiness check.
         await page.AddInitScriptAsync("""
@@ -33,7 +53,63 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
             observer.observe(document, { childList: true, subtree: true });
             """);
         await NavigateToInteractivePageAsync(page, path);
-        return (context, page);
+    }
+
+    // xUnit reports the outcome after teardown. CI collects only files for failed
+    // methods from the staging directory. Keep network bodies and headers out of it.
+    protected sealed class PageSession(IBrowserContext context, string baseUrl, string test) : IAsyncDisposable
+    {
+        public IAPIRequestContext APIRequest => context.APIRequest;
+        private readonly string? directory = Environment.GetEnvironmentVariable("E2E_DIAGNOSTICS");
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> events = new();
+        private IPage? page;
+
+        internal void Observe(IPage current)
+        {
+            if (string.IsNullOrWhiteSpace(directory)) return;
+            page = current;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            void Record(string message) => events.Enqueue($"{watch.ElapsedMilliseconds}ms {message}");
+            page.FrameNavigated += (_, _) => Record("navigation");
+            page.Load += (_, _) => Record("loaded");
+            page.PageError += (_, _) => Record("page error");
+            page.RequestFailed += (_, _) => Record("request failed");
+            page.Response += (_, response) =>
+            {
+                if (response.Status >= 400 || response.Request.IsNavigationRequest)
+                    Record($"HTTP {response.Status} {response.Request.ResourceType}");
+            };
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                if (page is null || string.IsNullOrWhiteSpace(directory)) return;
+                Directory.CreateDirectory(directory);
+                var prefix = Path.Combine(directory, $"{test}-{Guid.NewGuid():N}");
+                await File.WriteAllLinesAsync(prefix + ".trace.txt", events);
+                var origin = new Uri(baseUrl);
+                if (!page.IsClosed && origin.IsLoopback && Uri.TryCreate(page.Url, UriKind.Absolute, out var url)
+                    && url.GetLeftPart(UriPartial.Authority) == origin.GetLeftPart(UriPartial.Authority)
+                    && await page.Locator("#main").IsVisibleAsync())
+                {
+                    await page.ScreenshotAsync(new()
+                    {
+                        Path = prefix + ".png", Timeout = 3000,
+                        Mask = [page.Locator("input, textarea, [contenteditable], tbody, .patient-context-card, pre, iframe")]
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"E2E diagnostics unavailable ({ex.GetType().Name}).");
+            }
+            finally
+            {
+                await context.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>

@@ -534,28 +534,12 @@ public sealed class PlaywrightFixture : IAsyncLifetime
 
     private static string ResolveAppAssemblyPath(string repoRootPath)
     {
-        var appBinDirectory = Path.Combine(repoRootPath, "DottoressaIorio.App", "bin");
-        if (!Directory.Exists(appBinDirectory))
-        {
-            throw new DirectoryNotFoundException($"App build output directory not found: {appBinDirectory}");
-        }
-
-        var candidates = Directory
-            .EnumerateFiles(appBinDirectory, "DottoressaIorio.App.dll", SearchOption.AllDirectories)
-            .Where(path => path.Contains($"{Path.DirectorySeparatorChar}net10.0{Path.DirectorySeparatorChar}",
-                StringComparison.OrdinalIgnoreCase))
-            .Select(path => new FileInfo(path))
-            .OrderByDescending(file => file.LastWriteTimeUtc)
-            .ToList();
-
-        if (candidates.Count == 0)
-        {
-            throw new FileNotFoundException(
-                "Built app assembly not found for E2E startup. Build DottoressaIorio.App before running E2E tests.",
-                Path.Combine(appBinDirectory, "**", "net10.0", "DottoressaIorio.App.dll"));
-        }
-
-        return candidates[0].FullName;
+        // Never pick a newer DLL from a different build configuration or publish folder.
+        var output = new DirectoryInfo(AppContext.BaseDirectory);
+        var path = Path.Combine(repoRootPath, "DottoressaIorio.App", "bin",
+            output.Parent!.Name, output.Name, "DottoressaIorio.App.dll");
+        return File.Exists(path) ? path : throw new FileNotFoundException(
+            "Build the solution with the same configuration as the E2E tests.", path);
     }
 
     private static void AppendLine(StringBuilder builder, string? line)

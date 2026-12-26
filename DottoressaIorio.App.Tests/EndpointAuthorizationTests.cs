@@ -16,6 +16,7 @@ using Microsoft.Extensions.Options;
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Integration")]
 public class EndpointAuthorizationTests
 {
     private const string Allowed = @"DOMAIN\user";

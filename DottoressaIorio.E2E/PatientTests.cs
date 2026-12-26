@@ -7,7 +7,6 @@ namespace DottoressaIorio.E2E;
 public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]
-    [Trait("Category", "E2E")]
     [Trait("Category", "E2ESmoke")]
     public async Task AggiungiPaziente_ShouldCreateAndEditPatient()
     {
@@ -84,7 +83,6 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task DuplicatePatient_ShouldRequireConfirmationAndAllowCancellation()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -121,7 +119,6 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task EditPatient_ShouldDiscardCancelledChangesAndPersistClearedOptionalFields()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -156,7 +153,6 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task DeletePatient_ShouldRemovePatientFromIndex()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -182,7 +178,6 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task DeletePatient_FromIndexAction_ShouldRemovePatient()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -208,7 +203,6 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task DeletePatient_Cancel_ShouldReturnToPatientPage()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -231,7 +225,6 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task DeletePatient_WithTherapies_ShouldRemovePatientFromIndex()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -275,7 +268,6 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task DeletePatient_WithMultipleTherapies_ShouldRemovePatientFromIndex()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -306,7 +298,6 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task EditPatient_WithoutChanges_ShouldReturnToPatientDetail()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];

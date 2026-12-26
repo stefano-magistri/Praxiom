@@ -5,7 +5,6 @@ using static Microsoft.Playwright.Assertions;
 namespace DottoressaIorio.E2E;
 
 [Collection(PlaywrightCollection.Name)]
-[Trait("Category", "E2E")]
 public sealed class TrialRestrictionTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Theory]

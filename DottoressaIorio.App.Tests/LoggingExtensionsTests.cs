@@ -6,6 +6,7 @@ using Serilog.Events;
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Unit")]
 public class LoggingExtensionsTests
 {
     [Fact]

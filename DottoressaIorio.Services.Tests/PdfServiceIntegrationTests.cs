@@ -8,6 +8,7 @@ using UglyToad.PdfPig;
 namespace DottoressaIorio.Services.Tests;
 
 [Collection(nameof(ProcessEnvironmentCollection))]
+[Trait("Category", "Integration")]
 public class PdfServiceIntegrationTests : IDisposable
 {
     // PlaywrightLauncher can configure both paths when it starts the driver.
@@ -17,7 +18,6 @@ public class PdfServiceIntegrationTests : IDisposable
     public void Dispose() => environment.Dispose();
 
     [Fact]
-    [Trait("Category", "Integration")]
     public async Task GenerateTherapyPdfAsync_RendersMultiplePages()
     {
         // Arrange
@@ -88,7 +88,6 @@ Faro dov nell san alle. Pur ali lievissimo sui affaticato incertezza visitatore 
     }
 
     [Fact]
-    [Trait("Category", "Integration")]
     public async Task ConcurrentPrints_ShareBrowserAndReleaseTheirContexts()
     {
         await using var owner = new PdfBrowser();
@@ -121,7 +120,6 @@ Faro dov nell san alle. Pur ali lievissimo sui affaticato incertezza visitatore 
     }
 
     [Fact]
-    [Trait("Category", "Integration")]
     public async Task DisconnectedBrowser_IsReplacedAndClosedOnShutdown()
     {
         await using var owner = new PdfBrowser();

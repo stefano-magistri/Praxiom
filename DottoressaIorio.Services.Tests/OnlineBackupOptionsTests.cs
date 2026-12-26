@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class OnlineBackupOptionsTests
 {
     [Fact]

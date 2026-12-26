@@ -9,81 +9,102 @@ on:
     branches:
       - main
       - 'release/**'
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    # Playwright 1.58 does not support Ubuntu 26.04.
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Restore
-        run: dotnet restore DottoressaIorio.slnx
-
-      - name: Build
-        run: dotnet build DottoressaIorio.slnx --configuration Release --no-restore
-
-      - name: Run unit tests
-        run: |
-          dotnet test DottoressaIorio.App.Tests/DottoressaIorio.App.Tests.csproj --configuration Release --no-build --verbosity normal
-          dotnet test DottoressaIorio.Repositories.Tests/DottoressaIorio.Repositories.Tests.csproj --configuration Release --no-build --verbosity normal
-          dotnet test DottoressaIorio.Services.Tests/DottoressaIorio.Services.Tests.csproj --configuration Release --no-build --verbosity normal --filter "Category!=Integration"
-
-      - name: Install Playwright browsers
-        run: pwsh DottoressaIorio.E2E/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
-
-      - name: Run integration tests (PDF)
-        run: dotnet test DottoressaIorio.Services.Tests/DottoressaIorio.Services.Tests.csproj --configuration Release --no-build --verbosity normal --filter "Category=Integration"
-
-  e2e-tests:
-    runs-on: windows-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Restore
-        run: dotnet restore DottoressaIorio.slnx
-
-      - name: Build
-        run: dotnet build DottoressaIorio.slnx --configuration Release --no-restore
-
-      - name: Install Playwright browsers
+  regression:
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Keep Playwright 1.58 on its supported Ubuntu image.
+          - check: build-and-test
+            runner: ubuntu-24.04
+          - check: e2e-tests
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
         shell: pwsh
-        run: pwsh DottoressaIorio.E2E/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
-      - name: Run E2E tests
+      - name: Record tested revision
+        run: |
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE -or $revision -ne '${{ github.event.pull_request.head.sha || github.sha }}') {
+            throw 'Checkout does not match the requested commit'
+          }
+          "Tested commit $revision" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', '**/NuGet.Config', 'global.json') }}
+
+      - name: Restore
+        run: dotnet restore DottoressaIorio.slnx
+
+      - name: Build
+        run: dotnet build DottoressaIorio.slnx -c Release --no-restore
+
+      - name: Fast unit tests
+        if: runner.os == 'Linux'
+        run: ./.github/scripts/Test-Suite.ps1 -Suite Unit
+
+      - name: Install headless Chromium
+        run: |
+          $options = @('install', '--only-shell', 'chromium')
+          if ($IsLinux) { $options += '--with-deps' }
+          & ./DottoressaIorio.E2E/bin/Release/net10.0/playwright.ps1 @options
+
+      - name: Portable integration tests
+        if: runner.os == 'Linux'
+        run: ./.github/scripts/Test-Suite.ps1 -Suite PortableIntegration
+
+      - name: Complete regression including DPAPI and E2E
+        if: runner.os == 'Windows'
         env:
-          E2E__BaseUrl: https://localhost:7013
-          E2E__Headless: true
-        shell: pwsh
-        run: |
-          $filter = if ("${{ github.event_name }}" -eq "pull_request") { 'Category=E2ESmoke' } else { 'Category=E2E' }
-          Write-Host "Running E2E filter: $filter"
-          dotnet test DottoressaIorio.E2E/DottoressaIorio.E2E.csproj --configuration Release --no-build --verbosity normal --filter $filter
+          E2E__BaseUrl: https://127.0.0.1:0
+          E2E__Headless: 'true'
+        run: ./.github/scripts/Test-Suite.ps1 -Suite Windows
+
+      - name: Upload test reports and failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: artifacts/tests/
+          retention-days: 7
+          if-no-files-found: warn
 
   build-installer:
+    # A tag builds the versioned installer in release.yml only after both runners pass.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: windows-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4

@@ -9,6 +9,7 @@ namespace DottoressaIorio.App.Repository.Tests.Repositories;
 /// <summary>
 ///     Contains unit tests for the PatientRepository class, testing patient-specific repository operations.
 /// </summary>
+[Trait("Category", "Unit")]
 public class PatientRepositoryTests : IDisposable, IAsyncDisposable
 {
     private readonly ApplicationDbContext _context;

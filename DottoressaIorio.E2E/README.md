@@ -9,7 +9,7 @@ Use the isolated demo database described below. Open `/guide` in an authorized b
 ## What the fixture does
 
 - loads settings from `appsettings.json` plus environment variables
-- finds the built `DottoressaIorio.App.dll`
+- loads `DottoressaIorio.App.dll` from the matching configuration and target framework
 - creates a temporary database root
 - seeds `Demo/app_unencrypted.db` when available
 - generates a temporary signed local license tied to the current Windows machine/user
@@ -47,19 +47,33 @@ If `E2E__BaseUrl` uses port `0`, the fixture replaces it with a free loopback po
 
 ```powershell
 dotnet restore DottoressaIorio.slnx
-dotnet build DottoressaIorio.slnx -c Release
-dotnet test DottoressaIorio.E2E/DottoressaIorio.E2E.csproj -c Release
+dotnet build DottoressaIorio.slnx -c Release --no-restore
+pwsh DottoressaIorio.E2E/bin/Release/net10.0/playwright.ps1 install --only-shell chromium
+dotnet test DottoressaIorio.E2E -c Release --no-build --filter "Category=E2ESmoke"
+dotnet test DottoressaIorio.E2E -c Release --no-build --filter "Category=E2E"
 ```
 
-Install Chromium explicitly if needed:
+Smoke selects five of the 38 E2E cases. All inherit `OS=Windows` and `Category=E2E`. Windows CI runs the entire solution, including these tests. The [suite guide](../README.md#tests) covers the fast and integration commands and release checks.
+
+The collection shares its browser and local host. Individual tests get fresh browser contexts. Trial scenarios start separate hosts and database roots. Clinic settings and process state require serial execution within this collection.
+
+For headed runs install full Chromium first.
 
 ```powershell
-pwsh DottoressaIorio.E2E/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+pwsh DottoressaIorio.E2E/bin/Release/net10.0/playwright.ps1 install chromium
 ```
 
 Run headed:
 
 ```powershell
 $env:E2E__Headless = "false"
-dotnet test DottoressaIorio.E2E/DottoressaIorio.E2E.csproj -c Release
+dotnet test DottoressaIorio.E2E -c Release --no-build
 ```
+
+## Diagnostics
+
+Use a loopback URL with port zero, a local HTTPS development certificate and synthetic demo data. If the host fails to start, check the test log, the app output under `DottoressaIorio.App/bin/Release/net10.0` and access to `MachineGuid`. Browser installation and tests must share the same browser path.
+
+The Windows CI script stages a masked screenshot and a text trace at page teardown, then copies evidence for failed methods into `artifacts/tests/Windows`. Parameterised cases of the same method can share a failure report. A closed browser or a failure before the main UI loads can leave only a trace or the test log. The trace contains timings, navigation events, resource types and status codes. Raw network payloads, credentials, cookies and DOM snapshots are excluded.
+
+For a local investigation set `E2E_DIAGNOSTICS` to a fresh disposable folder before running a filtered command. Direct test runs leave evidence for all selected cases in that folder. Unset it afterwards. Only use this option with the isolated test host and synthetic data.

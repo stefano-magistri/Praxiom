@@ -4,6 +4,7 @@ using DottoressaIorio.Services.Patients;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class PatientCsvExportServiceTests
 {
     private readonly PatientCsvExportService _service = new();

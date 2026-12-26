@@ -7,7 +7,6 @@ namespace DottoressaIorio.E2E;
 public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]
-    [Trait("Category", "E2E")]
     [Trait("Category", "E2ESmoke")]
     public async Task CrudTerapiaPrecompilata_ShouldCreateEditAndDelete()
     {
@@ -64,7 +63,6 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task AggiungiTerapiaPrecompilata_ShouldCreateTemplate()
     {
         var setup = await NewAuthorizedPageAsync("/therapy-templates");
@@ -88,7 +86,6 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task AggiungiTerapiaPrecompilata_DuplicateTitle_ShouldStayOnCreateAndShowWarning()
     {
         var setup = await NewAuthorizedPageAsync("/create-therapy-template");
@@ -113,7 +110,6 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task EditTemplate_WithFormattedDescription_ShouldKeepFormattingAfterSaveAndReopen()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];

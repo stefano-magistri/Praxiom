@@ -9,15 +9,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace DottoressaIorio.Services.Tests;
 
 [Collection(nameof(ProcessEnvironmentCollection))]
+[Trait("Category", "Integration")]
 public class OnlineBackupServiceIntegrationTests
 {
     [Fact]
-    [Trait("Category", "Integration")]
     public Task TriggerBackupAsync_CreatesConsistentBackupFromLiveDatabase() =>
         VerifyIsolatedBackupAsync(mirrorEnabled: true);
 
     [Fact]
-    [Trait("Category", "Integration")]
     public Task TriggerBackupAsync_MirroringDisabled_ConfinesRetentionToTestDirectories() =>
         VerifyIsolatedBackupAsync(mirrorEnabled: false);
 
@@ -142,7 +141,6 @@ public class OnlineBackupServiceIntegrationTests
         new(factory, store ?? new FileOnlineBackupStateStore(options), options, NullLogger<OnlineBackupService>.Instance);
 
     [Theory]
-    [Trait("Category", "Integration")]
     [InlineData(1, 2)]
     [InlineData(2, 0)]
     [InlineData(3, 1)]
@@ -195,7 +193,6 @@ public class OnlineBackupServiceIntegrationTests
     }
 
     [Fact]
-    [Trait("Category", "Integration")]
     public Task MirrorUnavailable_LocalBackupAndSuccessStateSurvive() =>
         InSandboxAsync(true, async options =>
         {
@@ -215,7 +212,6 @@ public class OnlineBackupServiceIntegrationTests
         });
 
     [Fact]
-    [Trait("Category", "Integration")]
     public Task LocalDestinationFailure_PersistsFailuresRecommendsFallbackAndRecovers() =>
         InSandboxAsync(false, async options =>
         {
@@ -253,7 +249,6 @@ public class OnlineBackupServiceIntegrationTests
         });
 
     [Fact]
-    [Trait("Category", "Integration")]
     public Task DestinationOpenFails_ReleasesSourceAndPreservesPreviousBackup() =>
         InSandboxAsync(true, async options =>
         {
@@ -289,7 +284,6 @@ public class OnlineBackupServiceIntegrationTests
     }
 
     [Fact]
-    [Trait("Category", "Integration")]
     public Task ConcurrentRequests_SecondWaitsThenDebouncesAgainstPersistedSuccess() =>
         InSandboxAsync(false, async options =>
         {
@@ -320,7 +314,6 @@ public class OnlineBackupServiceIntegrationTests
         });
 
     [Fact]
-    [Trait("Category", "Integration")]
     public Task EncryptedOnlineBackup_RestoresCommittedRelationshipsDuringActiveWrite() =>
         InSandboxAsync(true, async options =>
         {

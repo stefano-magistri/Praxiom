@@ -4,6 +4,7 @@ using DottoressaIorio.Services.Pdf;
 namespace DottoressaIorio.Services.Tests;
 
 [Collection(nameof(ProcessEnvironmentCollection))]
+[Trait("Category", "Integration")]
 public class PdfServiceEnvironmentTests
 {
     [Fact]

@@ -7,7 +7,6 @@ namespace DottoressaIorio.E2E;
 public sealed class ValidationTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task CreatePatient_EmptyRequiredFields_ShouldShowValidation()
     {
         var setup = await NewAuthorizedPageAsync("/create-patient");
@@ -23,7 +22,6 @@ public sealed class ValidationTests(PlaywrightFixture fixture) : E2eTestBase(fix
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task CreateTemplate_EmptyDescription_ShouldShowValidation()
     {
         var setup = await NewAuthorizedPageAsync("/create-therapy-template");
@@ -39,7 +37,6 @@ public sealed class ValidationTests(PlaywrightFixture fixture) : E2eTestBase(fix
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task CreateTherapy_PrintWithEmptyDescription_ShouldShowValidationWithoutOpeningPdf()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];

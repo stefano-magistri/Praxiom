@@ -8,7 +8,6 @@ namespace DottoressaIorio.E2E;
 public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task Patients_SearchAndPagination_ShouldWork()
     {
         var seed = Guid.NewGuid().ToString("N")[..6];
@@ -53,7 +52,6 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task Patients_PaginationPrevNext_ShouldMoveActivePage()
     {
         var seed = Guid.NewGuid().ToString("N")[..6];
@@ -88,7 +86,6 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task TherapyTemplates_SearchAndPagination_ShouldWork()
     {
         var seed = Guid.NewGuid().ToString("N")[..6];
@@ -124,7 +121,6 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task PatientTherapies_SearchAndPagination_ShouldWork()
     {
         var seed = Guid.NewGuid().ToString("N")[..6];
@@ -150,7 +146,6 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
     }
 
     [Fact]
-    [Trait("Category", "E2E")]
     public async Task Patients_ExportCsv_ShouldRespectActiveFilters()
     {
         var seed = Guid.NewGuid().ToString("N")[..6];
