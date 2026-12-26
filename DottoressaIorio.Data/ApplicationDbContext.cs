@@ -20,6 +20,11 @@ public class ApplicationDbContext : DbContext
     {
     }
 
+    // SQLite's built-in lower() only folds ASCII. Use the same casing for stored
+    // patient names and search input, without removing accents.
+    [DbFunction(nameof(PatientNameLower))]
+    public static string PatientNameLower(string value) => value.ToLowerInvariant();
+
     /// <summary>
     ///     Gets or sets the collection of <see cref="Patient" /> entities.
     /// </summary>

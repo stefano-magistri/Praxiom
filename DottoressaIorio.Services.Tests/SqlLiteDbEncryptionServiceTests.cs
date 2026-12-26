@@ -1,6 +1,9 @@
 using DottoressaIorio.Services.SqlLiteEncryption;
 using Microsoft.Data.Sqlite;
 using DottoressaIorio.Data;
+using DottoressaIorio.Models;
+using DottoressaIorio.Repositories;
+using DottoressaIorio.Services.Patients;
 using DottoressaIorio.Services.Backup;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -287,6 +290,55 @@ public class SqlLiteDbEncryptionServiceTests
         finally
         {
             DeleteDirectoryIfExists(tempDir);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Category", "Integration")]
+    public async Task PatientSearch_ShouldMatchUnicodeAcrossReopenedContextConnections(bool encrypted)
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            using var provider = new ServiceCollection()
+                .AddSqlLiteDbEncryption<ApplicationDbContext>(encrypted ? "synthetic-search-key" : "", root)
+                .AddScoped<PatientRepository>()
+                .BuildServiceProvider();
+            var birth = new DateTime(1980, 1, 1);
+            using (var setup = provider.CreateScope())
+            {
+                var db = setup.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                await db.Database.EnsureCreatedAsync();
+                db.AddRange(
+                    new Patient { FirstName = "NICOLÒ", LastName = "ABBÀ", DateOfBirth = birth },
+                    new Patient { FirstName = "Nicolo", LastName = "Abba", DateOfBirth = birth });
+                await db.SaveChangesAsync();
+            }
+
+            using (var search = provider.CreateScope())
+            {
+                var repository = search.ServiceProvider.GetRequiredService<PatientRepository>();
+                var page = await repository.SearchPatientPageAsync("lò  bà", 0, 10);
+                Assert.Equal(1, page.TotalCount);
+                Assert.Equal("NICOLÒ", Assert.Single(page.Patients).FirstName);
+                Assert.True(await repository.PatientExistsAsync(new Patient
+                {
+                    FirstName = "Nicolò", LastName = "Abbà", DateOfBirth = birth
+                }));
+            }
+
+            using var export = provider.CreateScope();
+            var patients = await export.ServiceProvider.GetRequiredService<PatientRepository>()
+                .SearchPatientsWithTherapiesAsync("  abbà   nicolò  ");
+            var csv = Encoding.UTF8.GetString(new PatientCsvExportService().GenerateCsv(patients));
+            Assert.Contains("NICOLÒ;ABBÀ;01/01/1980;", csv);
+            Assert.DoesNotContain("Nicolo;Abba;", csv);
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(root);
         }
     }
 

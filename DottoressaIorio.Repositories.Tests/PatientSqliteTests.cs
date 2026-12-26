@@ -66,6 +66,65 @@ public sealed class PatientSqliteTests
         Assert.True(await new PatientRepository(db).PatientExistsAsync(PatientBornIn(1980, "NICOLÒ")));
     }
 
+    [Theory]
+    [InlineData("NICOLÒ", "ABBÀ", "nicolò", "abbà")]
+    [InlineData("Nicolò", "Abbà", "NICOLÒ", "ABBÀ")]
+    public async Task SearchAndDuplicates_ShouldIgnoreCaseButRequireAccentsAndMatchingBirthDate(
+        string firstName, string lastName, string inputFirst, string inputLast)
+    {
+        await using var db = CreateContext();
+        var patient = PatientBornIn(1980, firstName);
+        patient.LastName = lastName;
+        db.Add(patient);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var repository = new PatientRepository(db);
+        foreach (var term in new[] { inputFirst, inputFirst[3..], inputLast, inputLast[1..], $"  {inputLast}   {inputFirst}  " })
+        {
+            var match = Assert.Single(await repository.SearchPatientsAsync(term));
+            Assert.Equal(patient.PatientId, match.PatientId);
+        }
+        Assert.Empty(await repository.SearchPatientsAsync("Nicolo"));
+        Assert.Empty(await repository.SearchPatientsAsync("Abba"));
+
+        var candidate = PatientBornIn(1980, $" {inputFirst} ");
+        candidate.LastName = $" {inputLast} ";
+        Assert.True(await repository.PatientExistsAsync(candidate));
+        candidate.DateOfBirth = new DateTime(1980, 1, 2);
+        Assert.False(await repository.PatientExistsAsync(candidate));
+        candidate.DateOfBirth = patient.DateOfBirth;
+        candidate.LastName = "Abba";
+        Assert.False(await repository.PatientExistsAsync(candidate));
+    }
+
+    [Fact]
+    public async Task SearchPage_ShouldLimitPatientsBeforeLoadingTherapiesAndExportAllMatches()
+    {
+        await using var db = CreateContext();
+        var first = PatientBornIn(1970, "NICOLÒ");
+        var second = PatientBornIn(1980, "NICOLÒ");
+        first.Therapies = [Visit(1, "Prima"), Visit(2, "Seconda")];
+        second.Therapies = [Visit(2, "Terza")];
+        db.AddRange(first, second, PatientBornIn(1990, "Nicolo"));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var repository = new PatientRepository(db);
+        const string term = "  rossi   lò ";
+        var page = await repository.SearchPatientPageAsync(term, 1, 1);
+        Assert.Equal(2, page.TotalCount);
+        AssertVisit(Assert.Single(page.Patients), second, "Terza");
+        Assert.Single(db.ChangeTracker.Entries<Patient>());
+        var end = await repository.SearchPatientPageAsync(term, 2, 1);
+        Assert.Empty(end.Patients);
+        Assert.Equal(2, end.TotalCount);
+
+        var export = await repository.SearchPatientsWithTherapiesAsync(term);
+        Assert.Equal([first.PatientId, second.PatientId], export.Select(p => p.PatientId));
+        Assert.Equal(2, export[0].Therapies.Count);
+    }
+
     private static ApplicationDbContext CreateContext()
     {
         var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
