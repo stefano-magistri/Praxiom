@@ -3,8 +3,6 @@ using DottoressaIorio.Services.SqlLiteEncryption;
 using DottoressaIorio.Data;
 using Microsoft.EntityFrameworkCore;
 using Moq;
-using Environment = System.Environment;
-using BackupProfile = DottoressaIorio.Services.Backup.Environment;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -31,6 +29,9 @@ public class OnlineBackupServiceIntegrationTests
 
         try
         {
+            // Discovery also searches siblings of the current profile, so isolate the parent too.
+            var profiles = Directory.CreateDirectory(Path.Combine(tempRoot, "profiles")).FullName;
+            var profile = Directory.CreateDirectory(Path.Combine(profiles, "user")).FullName;
             var drive = Directory.CreateDirectory(Path.Combine(tempRoot, "drive")).FullName;
             var mirror = Directory.CreateDirectory(Path.Combine(drive, "mirror")).FullName;
             foreach (var name in driveVariables)
@@ -42,6 +43,7 @@ public class OnlineBackupServiceIntegrationTests
             var options = new OnlineBackupOptions
             {
                 AppRootPath = tempRoot,
+                GetUserProfilePath = () => profile,
                 // Retention discovers OneDrive even when copying is off. A fully qualified
                 // second argument to Path.Combine overrides every profile fallback.
                 OneDriveBackupRelativePath = mirror,
@@ -58,15 +60,16 @@ public class OnlineBackupServiceIntegrationTests
             Assert.Equal(Path.Combine(options.RuntimeDirectoryPath, "last-backup.txt"), options.LastBackupFilePath);
             Assert.Equal(Path.Combine(options.RuntimeDirectoryPath, "backup-consecutive-failures.txt"),
                 options.ConsecutiveFailureFilePath);
-            foreach (var path in new[] { tempRoot, drive, mirror, options.BackupDirectoryPath, options.RuntimeDirectoryPath })
+            Assert.Equal(profile, options.GetUserProfilePath());
+            foreach (var path in new[] { tempRoot, profiles, profile, drive, mirror, options.BackupDirectoryPath, options.RuntimeDirectoryPath })
             {
                 var directory = Directory.CreateDirectory(path);
                 Assert.False(directory.Attributes.HasFlag(FileAttributes.ReparsePoint), $"Unsafe directory: {path}");
             }
 
             Assert.Null(options.PreferredWindowsUsername);
-            Assert.Same(typeof(OnlineBackupServiceIntegrationTests).Assembly, typeof(OnlineBackupService).Assembly);
-            using var profile = BackupProfile.UseTestProfile(tempRoot);
+            Assert.Same(typeof(IOnlineBackupService).Assembly, typeof(OnlineBackupService).Assembly);
+            Assert.NotSame(typeof(OnlineBackupServiceIntegrationTests).Assembly, typeof(OnlineBackupService).Assembly);
             await test(options);
         }
         finally
