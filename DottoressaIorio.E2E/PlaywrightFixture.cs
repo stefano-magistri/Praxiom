@@ -264,6 +264,22 @@ public sealed class PlaywrightFixture : IAsyncLifetime
         }
     }
 
+    internal List<(int Id, string Description, DateTime Created)> GetActiveTherapies(int patientId)
+    {
+        using var db = CreateTestDatabaseConnection();
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            SELECT TherapyId, Description, CreatedDate FROM Therapies
+            WHERE PatientId = $patientId AND Deleted = 0
+            """;
+        command.Parameters.AddWithValue("$patientId", patientId);
+        using var reader = command.ExecuteReader();
+        var therapies = new List<(int, string, DateTime)>();
+        while (reader.Read())
+            therapies.Add((reader.GetInt32(0), reader.GetString(1), reader.GetDateTime(2)));
+        return therapies;
+    }
+
     internal (long Patients, long Templates, long Therapies) GetRecordCounts()
     {
         using var db = CreateTestDatabaseConnection();

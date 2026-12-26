@@ -15,7 +15,7 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
         var prefix = $"PAGPAZ{seed}";
 
         await Fixture.SeedPatientsAsync(
-            Enumerable.Range(1, 11).Select(i => (
+            Enumerable.Range(0, 10).Append(11).Select(i => (
                 FirstName: $"{prefix}{i:D2}",
                 LastName: "LN",
                 Email: $"{prefix.ToLowerInvariant()}{i:D2}@example.test",
@@ -23,17 +23,33 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
 
         var (context, page) = await NewAuthorizedPageAsync("/");
         await using var scope = context;
+        var rows = page.GetByTestId("patients-page").Locator("tbody tr");
+        await FillLiveFieldAsync(page.Locator("#search"), $"{prefix}0");
+        await Expect(rows).ToHaveCountAsync(10);
+        await Expect(page.GetByTestId("patients-page").Locator("[aria-live=polite]")).ToHaveTextAsync("10 pazienti");
+        await Expect(PageControls(page)).ToHaveCountAsync(0);
         await FillLiveFieldAsync(page.Locator("#search"), prefix);
         await Expect(page.GetByTestId("patients-page").Locator("[aria-live=polite]")).ToHaveTextAsync("11 pazienti");
+        await Expect(rows).ToHaveCountAsync(10);
+        await Expect(page.GetByText($"{prefix}11")).ToHaveCountAsync(0);
 
         var pageTwoButton = PageControls(page).GetByRole(AriaRole.Button, new() { Name = "Pagina 2", Exact = true });
         await Expect(pageTwoButton).ToBeVisibleAsync();
         await pageTwoButton.ClickAsync();
 
         await Expect(page.GetByText($"{prefix}11")).ToBeVisibleAsync();
+        await Expect(rows).ToHaveCountAsync(1);
 
         await FillLiveFieldAsync(page.Locator("#search"), $"{prefix}03");
         await Expect(page.GetByText($"{prefix}03")).ToBeVisibleAsync();
+        await Expect(PageControls(page)).ToHaveCountAsync(0);
+        await FillLiveFieldAsync(page.Locator("#search"), $"{prefix}missing");
+        await Expect(page.GetByText("Nessun paziente trovato.")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("export-csv-link")).ToHaveCountAsync(0);
+        await FillLiveFieldAsync(page.Locator("#search"), "");
+        await Expect(rows).ToHaveCountAsync(10);
+        await Expect(PageControls(page).GetByTestId("pagination-prev")).ToBeDisabledAsync();
+        await Expect(page.GetByTestId("export-csv-link")).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -151,12 +167,19 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
 
         await Fixture.SeedTherapiesAsync(patientIds[0], ["Terapia filtro, \"confermata\""]);
         await Fixture.SeedTherapiesAsync(patientIds[2], ["Terapia esclusa"]);
+        var extraNames = Enumerable.Range(1, 9).Select(i => $"{filterToken}C{i}").ToArray();
+        await Fixture.SeedPatientsAsync(extraNames.Select(name =>
+            (name, "Zeta", $"{name}@example.test", new DateTime(1990, 1, 1))));
 
         var (context, page) = await NewAuthorizedPageAsync("/");
         await using var scope = context;
         await FillLiveFieldAsync(page.Locator("#search"), filterToken);
         await Expect(page.GetByText(matchingPrefix)).ToBeVisibleAsync();
         await Expect(page.GetByText(matchingNoTherapyPrefix)).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("patients-page").Locator("[aria-live=polite]")).ToHaveTextAsync("11 pazienti");
+        await PageControls(page).GetByTestId("pagination-next").ClickAsync();
+        await Expect(page.GetByText(extraNames[^1])).ToBeVisibleAsync();
+        await Expect(page.GetByText(matchingPrefix)).ToHaveCountAsync(0);
 
         var download = await page.RunAndWaitForDownloadAsync(async () =>
             await page.GetByTestId("export-csv-link").ClickAsync());
@@ -173,6 +196,11 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
         Assert.Contains(matchingNoTherapyPrefix, content);
         Assert.DoesNotContain(otherPrefix, content);
         Assert.Contains("\"Terapia filtro, \"\"confermata\"\"\"", content);
+        Assert.DoesNotContain("Terapia esclusa", content);
+        var rows = content.ReplaceLineEndings("\n").Split('\n').Skip(3).Where(line => line.Length > 0).ToArray();
+        Assert.Equal([matchingPrefix, matchingNoTherapyPrefix, .. extraNames], rows.Select(row => row.Split(';')[0]));
+        Assert.Contains("\"Terapia filtro, \"\"confermata\"\"\"", rows[0]);
+        Assert.All(rows.Skip(1), row => Assert.Empty(row.Split(';')[5]));
     }
 
     // The pagers above and below the results have identical accessible names.

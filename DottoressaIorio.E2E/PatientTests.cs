@@ -85,6 +85,78 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
 
     [Fact]
     [Trait("Category", "E2E")]
+    public async Task DuplicatePatient_ShouldRequireConfirmationAndAllowCancellation()
+    {
+        var seed = Guid.NewGuid().ToString("N")[..8];
+        var name = $"Ada{seed}";
+        var originalId = await Fixture.SeedPatientAsync(name, "Rossi", $"{seed}@example.test", new DateTime(1985, 5, 12));
+        var before = Fixture.GetRecordCounts().Patients;
+        var (context, page) = await NewAuthorizedPageAsync();
+        await using var scope = context;
+
+        async Task ReachWarningAsync()
+        {
+            await page.GetByTestId("create-patient-page-link").ClickAsync();
+            await FillBoundFieldAsync(page.Locator("#FirstName"), name);
+            await FillBoundFieldAsync(page.Locator("#LastName"), "Rossi");
+            await FillBoundFieldAsync(page.Locator("#DateOfBirth"), "1985-05-12");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Salva" }).ClickAsync();
+            await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Il paziente giá esiste");
+            Assert.Equal(before, Fixture.GetRecordCounts().Patients);
+        }
+
+        await ReachWarningAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Annulla" }).ClickAsync();
+        await Expect(page.Locator("#search")).ToBeVisibleAsync();
+        Assert.Equal(before, Fixture.GetRecordCounts().Patients);
+
+        await ReachWarningAsync();
+        // Only this deliberate second save should insert a namesake.
+        await SubmitCreatePatientFormAsync(page);
+        Assert.Equal(before + 1, Fixture.GetRecordCounts().Patients);
+        Assert.NotEqual($"/patient/{originalId}", new Uri(page.Url).AbsolutePath.TrimEnd('/'));
+        await NavigateToInteractivePageAsync(page, "/");
+        await FillLiveFieldAsync(page.Locator("#search"), name);
+        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = name })).ToHaveCountAsync(2);
+    }
+
+    [Fact]
+    [Trait("Category", "E2E")]
+    public async Task EditPatient_ShouldDiscardCancelledChangesAndPersistClearedOptionalFields()
+    {
+        var seed = Guid.NewGuid().ToString("N")[..8];
+        var email = $"{seed}@example.test";
+        var id = await Fixture.SeedPatientAsync(new DottoressaIorio.Models.Patient
+        {
+            FirstName = $"Anna{seed}", LastName = "Verdi", DateOfBirth = new DateTime(1984, 1, 1),
+            Email = email, Notes = "Nota iniziale", PhoneNumber = "3331234567"
+        });
+        var path = $"/patient/{id}/edit/";
+        var (context, page) = await NewAuthorizedPageAsync(path);
+        await using var scope = context;
+        await FillBoundFieldAsync(page.Locator("#LastName"), "Modificato");
+        await FillBoundFieldAsync(page.Locator("#Email"), "");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Annulla" }).ClickAsync();
+        await Expect(page.GetByTestId("patient-context-compact")).ToBeVisibleAsync();
+
+        await NavigateToInteractivePageAsync(page, path);
+        await Expect(page.Locator("#LastName")).ToHaveValueAsync("Verdi");
+        await Expect(page.Locator("#Email")).ToHaveValueAsync(email);
+        await Expect(page.Locator("#PhoneNumber")).ToHaveValueAsync("3331234567");
+        await Expect(page.Locator("#Notes")).ToHaveValueAsync("Nota iniziale");
+        string[] fields = ["#Email", "#PhoneNumber", "#Notes"];
+        foreach (var field in fields)
+            await FillBoundFieldAsync(page.Locator(field), "");
+        await SubmitEditPatientFormAsync(page);
+
+        await NavigateToInteractivePageAsync(page, path);
+        foreach (var field in fields)
+            await Expect(page.Locator(field)).ToHaveValueAsync("");
+        await Expect(page.Locator("#LastName")).ToHaveValueAsync("Verdi");
+    }
+
+    [Fact]
+    [Trait("Category", "E2E")]
     public async Task DeletePatient_ShouldRemovePatientFromIndex()
     {
         var seed = Guid.NewGuid().ToString("N")[..8];
@@ -170,6 +242,7 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
 
         var patientId = await Fixture.SeedPatientAsync(firstName, lastName, email, new DateTime(1981, 1, 1));
         await Fixture.SeedTherapiesAsync(patientId, [therapyDescription]);
+        var therapy = Assert.Single(Fixture.GetActiveTherapies(patientId));
 
         var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/");
         await using var scope = context;
@@ -188,6 +261,17 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Pazienti");
         await FillLiveFieldAsync(page.Locator("#search"), firstName);
         await Expect(page.GetByText("Nessun paziente trovato.")).ToBeVisibleAsync();
+        var pdf = await context.APIRequest.GetAsync($"/pdf/therapy/{therapy.Id}");
+        Assert.Equal(404, pdf.Status);
+        var csv = await context.APIRequest.GetAsync($"/patients/export-csv?search={firstName}");
+        Assert.Equal(200, csv.Status);
+        Assert.StartsWith("text/csv", csv.Headers["content-type"]);
+        var content = await csv.TextAsync();
+        var lines = content.TrimEnd().ReplaceLineEndings("\n").Split('\n');
+        Assert.Equal(3, lines.Length);
+        Assert.StartsWith("Nome;Cognome;", lines[2]);
+        Assert.DoesNotContain(firstName, content);
+        Assert.DoesNotContain(therapyDescription, content);
     }
 
     [Fact]

@@ -41,6 +41,87 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         await Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync(
             "Terapia salvata e PDF aperto in una nuova scheda. Ora puoi continuare da questa schermata di modifica.");
         await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync(templateDescription);
+        var saved = Assert.Single(Fixture.GetActiveTherapies(patientId));
+        Assert.Contains(templateDescription, saved.Description);
+        Assert.Equal($"/patient/{saved.Id}/edit-therapy/", new Uri(page.Url).AbsolutePath);
+        await SubmitEditTherapyFormAsync(page);
+        Assert.Equal(saved.Id, Assert.Single(Fixture.GetActiveTherapies(patientId)).Id);
+    }
+
+    [Fact]
+    [Trait("Category", "E2E")]
+    public async Task DuplicateTherapy_ShouldSaveAndPrintIndependentRichTextCopyForSamePatient()
+    {
+        var seed = Guid.NewGuid().ToString("N")[..8];
+        var name = $"Ada{seed}";
+        var patientId = await Fixture.SeedPatientAsync(name, "Verdi", $"{seed}@example.test", new DateTime(1980, 2, 1));
+        await Fixture.SeedTherapiesAsync(patientId, ["<p><strong>Mattina</strong></p><ul><li>Acqua</li></ul>"],
+            new DateTime(2020, 1, 1));
+        var original = Assert.Single(Fixture.GetActiveTherapies(patientId));
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/");
+        await using var scope = context;
+        await page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Mattina" })
+            .GetByRole(AriaRole.Link, new() { Name = "Duplica terapia" }).ClickAsync();
+
+        var editor = page.GetByTestId("therapy-description-editor").GetByRole(AriaRole.Textbox);
+        await Expect(editor.Locator("strong")).ToHaveTextAsync("Mattina");
+        await Expect(editor.Locator("li")).ToHaveTextAsync("Acqua");
+        var addition = $"Sera{seed}";
+        await editor.PressAsync("Control+End");
+        await page.Keyboard.InsertTextAsync($" {addition}");
+        await editor.PressAsync("Tab");
+        await Expect(editor).ToContainTextAsync(addition);
+        await SubmitCreateTherapyFormAsync(page);
+
+        var records = Fixture.GetActiveTherapies(patientId);
+        Assert.Contains(original, records);
+        var copy = Assert.Single(records, t => t.Id != original.Id);
+        Assert.Contains(addition, copy.Description);
+        await page.GetByRole(AriaRole.Row).Filter(new() { HasText = addition })
+            .GetByRole(AriaRole.Button, new() { Name = "Modifica" }).ClickAsync();
+        await Expect(editor.Locator("strong")).ToHaveTextAsync("Mattina");
+        await Expect(editor.Locator("li")).ToContainTextAsync("Acqua");
+        await Expect(editor).ToContainTextAsync(addition);
+        var text = await PrintAndReadTherapyPdfAsync(page);
+        Assert.Contains($"{FormatTitleCase(name)} Verdi", text);
+        Assert.Contains("Mattina", text);
+        Assert.Contains("Acqua", text);
+        Assert.Contains(addition, text);
+        Assert.DoesNotContain("<strong>", text);
+        Assert.Contains(original, Fixture.GetActiveTherapies(patientId));
+    }
+
+    [Fact]
+    [Trait("Category", "E2E")]
+    public async Task DuplicateTherapy_FromAnotherPatient_ShouldStartBlankAndKeepRecordsSeparate()
+    {
+        var seed = Guid.NewGuid().ToString("N")[..8];
+        var ids = await Fixture.SeedPatientsAsync([
+            ($"Ada{seed}", "Rossi", $"a{seed}@example.test", new DateTime(1970, 1, 1)),
+            ($"Gino{seed}", "Verdi", $"b{seed}@example.test", new DateTime(1980, 1, 1))
+        ]);
+        var confidential = $"Privata{seed}";
+        await Fixture.SeedTherapiesAsync(ids[0], [confidential]);
+        var source = Assert.Single(Fixture.GetActiveTherapies(ids[0]));
+        var (context, page) = await NewAuthorizedPageAsync(
+            $"/patient/{ids[1]}/create-therapy?duplicateFrom={source.Id}");
+        await using var scope = context;
+        var editor = page.GetByTestId("therapy-description-editor").GetByRole(AriaRole.Textbox);
+        await Expect(editor).ToBeVisibleAsync();
+        await Expect(editor).ToHaveTextAsync("");
+        await Expect(page.Locator("main")).Not.ToContainTextAsync(confidential);
+        await Expect(page.Locator("main")).Not.ToContainTextAsync(FormatTitleCase($"Ada{seed}"));
+
+        var independent = $"Nuova{seed}";
+        await FillTherapyDescriptionAsync(page, independent);
+        // A rapid second click on Save must not insert a second therapy.
+        await page.GetByTestId("therapy-save-button").DblClickAsync();
+        await page.WaitForURLAsync($"**/patient/{ids[1]}/", new() { Timeout = 5000 });
+        await Expect(page.GetByRole(AriaRole.Row).Filter(new() { HasText = independent })).ToHaveCountAsync(1);
+        Assert.Equal(source, Assert.Single(Fixture.GetActiveTherapies(ids[0])));
+        var saved = Assert.Single(Fixture.GetActiveTherapies(ids[1]));
+        Assert.Contains(independent, saved.Description);
+        Assert.DoesNotContain(confidential, saved.Description);
     }
 
     [Fact]
@@ -105,6 +186,7 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
 
         var editedRow = page.GetByRole(AriaRole.Row).Filter(new() { HasText = editedDescription });
         await Expect(editedRow).ToBeVisibleAsync();
+        var therapy = Assert.Single(Fixture.GetActiveTherapies(patientId));
         await Expect(originalRow).ToHaveCountAsync(0);
         await editedRow.GetByRole(AriaRole.Button, new() { Name = "Elimina" }).ClickAsync();
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Rimuovi Terapia");
@@ -113,6 +195,19 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
             .ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions { Timeout = 10000 });
         await Expect(editedRow).ToHaveCountAsync(0);
         await Expect(originalRow).ToHaveCountAsync(0);
+        Assert.Empty(Fixture.GetActiveTherapies(patientId));
+        foreach (var id in new[] { therapy.Id, int.MaxValue })
+        {
+            var response = await context.APIRequest.GetAsync($"/pdf/therapy/{id}");
+            Assert.Equal(404, response.Status);
+            Assert.False(response.Headers.ContainsKey("content-disposition"));
+        }
+        var csv = await context.APIRequest.GetAsync($"/patients/export-csv?search=EditDelNome{seed}");
+        Assert.Equal(200, csv.Status);
+        var export = await csv.TextAsync();
+        Assert.Contains($"EditDelNome{seed};EditDelCog{seed};", export);
+        Assert.DoesNotContain(editedDescription, export);
+        Assert.DoesNotContain(description, export);
     }
 
     [Fact]
