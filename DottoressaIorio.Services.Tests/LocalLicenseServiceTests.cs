@@ -164,7 +164,20 @@ public class LocalLicenseServiceTests
             NullLogger<LocalLicenseService>.Instance);
     }
 
-    private static string CreateToken(RSA rsa, string machineId, string allowedUsername)
+    [Theory]
+    [InlineData("", @"HOST\doctor", LicenseValidationFailure.MissingMachineId)]
+    [InlineData("machine-a", "  ", LicenseValidationFailure.MissingAllowedUsername)]
+    public void Validate_MissingIdentity_FailsBeforeReadingLicense(
+        string machine, string username, LicenseValidationFailure expected)
+    {
+        var service = new LocalLicenseService(
+            new ThrowingLicenseFileReader(new FileNotFoundException()),
+            new FakeMachineIdProvider(machine), new LocalLicenseSettings(), NullLogger<LocalLicenseService>.Instance);
+
+        Assert.Equal(expected, service.ValidateCurrentLicense(username).Failure);
+    }
+
+    internal static string CreateToken(RSA rsa, string machineId, string allowedUsername)
     {
         return LocalLicenseToken.CreateSignedLicense(
             new LicensePayload(LocalLicenseDefaults.ProductName, machineId, allowedUsername),
@@ -187,7 +200,7 @@ public class LocalLicenseServiceTests
         }
     }
 
-    private sealed class FakeMachineIdProvider(string machineId) : IMachineIdProvider
+    internal sealed class FakeMachineIdProvider(string machineId) : IMachineIdProvider
     {
         public string? GetMachineId()
         {

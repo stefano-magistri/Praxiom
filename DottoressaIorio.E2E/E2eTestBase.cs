@@ -16,9 +16,10 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
     /// <summary>
     /// Creates a browser page and waits for the authenticated shell to become interactive.
     /// </summary>
-    protected async Task<(IBrowserContext Context, IPage Page)> NewAuthorizedPageAsync(string path = "/")
+    protected async Task<(IBrowserContext Context, IPage Page)> NewAuthorizedPageAsync(
+        string path = "/", PlaywrightFixture? host = null)
     {
-        var context = await Fixture.NewContextAsync();
+        var context = await (host ?? Fixture).NewContextAsync();
         var page = await context.NewPageAsync();
         // InteractiveServer replaces the prerendered main element. Capture it before
         // navigation so even a fast circuit connection cannot race the readiness check.

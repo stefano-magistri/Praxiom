@@ -245,13 +245,46 @@ public sealed class PlaywrightFixture : IAsyncLifetime
         }
     }
 
-    private async Task StartApplicationAsync()
+    // Trial switches are process-wide startup options. Share only the browser with the normal host.
+    internal async Task WithTrialHostAsync(LicenseLaunchMode mode, Func<PlaywrightFixture, Task> test)
+    {
+        var trial = new PlaywrightFixture
+        {
+            Settings = ResolveRuntimeSettings(new E2eSettings()),
+            _browser = _browser
+        };
+        try
+        {
+            await trial.StartApplicationAsync(mode);
+            await test(trial);
+        }
+        finally
+        {
+            await trial.StopApplicationAsync();
+        }
+    }
+
+    internal (long Patients, long Templates, long Therapies) GetRecordCounts()
+    {
+        using var db = CreateTestDatabaseConnection();
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            SELECT (SELECT COUNT(*) FROM Patients), (SELECT COUNT(*) FROM TherapyTemplates),
+                   (SELECT COUNT(*) FROM Therapies)
+            """;
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        return (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2));
+    }
+
+    private async Task StartApplicationAsync(LicenseLaunchMode mode = LicenseLaunchMode.None)
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "DottoressaIorio.E2E", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
 
-        var currentUsername = GetCurrentWindowsIdentityName();
-        var machineId = ReadMachineGuid();
+        var trial = mode != LicenseLaunchMode.None;
+        var currentUsername = trial ? @"TEST\doctor" : GetCurrentWindowsIdentityName();
+        var machineId = trial ? "trial-machine" : ReadMachineGuid();
         if (string.IsNullOrWhiteSpace(currentUsername) || string.IsNullOrWhiteSpace(machineId))
         {
             throw new InvalidOperationException("Unable to determine the current Windows identity or machine id for E2E license generation.");
@@ -259,14 +292,14 @@ public sealed class PlaywrightFixture : IAsyncLifetime
 
         using var rsa = RSA.Create(2048);
         var licensePath = Path.Combine(_tempDirectory, LocalLicenseDefaults.LicenseFileName);
-        // E2E runs create a real signed license tied to the current machine/user so production validation code stays in play.
+        // Development normally bypasses validation. Explicit trial switches take precedence.
         var token = LocalLicenseToken.CreateSignedLicense(
             new LicensePayload(LocalLicenseDefaults.ProductName, machineId, currentUsername),
             rsa.ExportPkcs8PrivateKeyPem());
         await File.WriteAllTextAsync(licensePath, token);
 
         var repoRoot = ResolveRepositoryRoot();
-        SeedDatabaseIfAvailable(repoRoot.FullName, _tempDirectory);
+        if (!trial) SeedDatabaseIfAvailable(repoRoot.FullName, _tempDirectory);
         var appAssemblyPath = ResolveAppAssemblyPath(repoRoot.FullName);
 
         _appProcess = new Process
@@ -277,6 +310,12 @@ public sealed class PlaywrightFixture : IAsyncLifetime
                 licensePath,
                 rsa.ExportSubjectPublicKeyInfoPem())
         };
+
+        if (trial)
+        {
+            _appProcess.StartInfo.Environment["UseDemoDatabase"] = "false";
+            _appProcess.StartInfo.Arguments += mode == LicenseLaunchMode.TrialExpired ? " --trial-expired" : " --trial-active";
+        }
 
         _appStdout.Clear();
         _appStderr.Clear();

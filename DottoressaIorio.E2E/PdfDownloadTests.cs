@@ -29,5 +29,8 @@ public sealed class PdfDownloadTests(PlaywrightFixture fixture) : E2eTestBase(fi
         var text = await PrintAndReadTherapyPdfAsync(page);
         Assert.Contains($"{FormatTitleCase(firstName)} {FormatTitleCase(lastName)}", text);
         Assert.Contains(therapyDescription, text);
+        Assert.DoesNotContain("VERSIONEDIPROVA", string.Concat(text.Where(c => !char.IsWhiteSpace(c))));
+        await NavigateToInteractivePageAsync(page, "/settings");
+        await Expect(page.GetByTestId("license-status-value")).ToHaveTextAsync("Licenziato");
     }
 }
