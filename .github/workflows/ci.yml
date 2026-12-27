@@ -58,7 +58,7 @@ jobs:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', '**/NuGet.Config', 'global.json') }}
 
-      - name: Restore
+      - name: Restore and audit NuGet dependencies
         run: dotnet restore DottoressaIorio.slnx
 
       - name: Build
