@@ -13,6 +13,9 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         var patientId = await Fixture.SeedPatientAsync("Anna", seed, $"{seed}@example.test", DateTime.Today.AddMonths(-18));
         var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/");
         await using var scope = context;
+        // Returning browsers can still have the older, unversioned editor script cached.
+        await Expect(page.Locator("script[src*='js/site.js']")).ToHaveAttributeAsync(
+            "src", new System.Text.RegularExpressions.Regex(@"js/site\.js\?v=.+"));
         var write = page.GetByRole(AriaRole.Link, new() { Name = "Scrivi terapia" });
         await Expect(page.GetByTestId("patient-context-summary")).ToContainTextAsync("1 anno");
         await write.ClickAsync();
@@ -28,7 +31,7 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         await page.Keyboard.InsertTextAsync(" terapia");
         await Expect(editor.Locator("strong")).ToHaveTextAsync("Bozza terapia");
 
-        await HandleNavigationDialogAsync(page, () => page.GetByTestId("patients-nav-link").ClickAsync(), discard: false);
+        await HandleNavigationDialogAsync(page, () => page.GetByTestId("guide-nav-link").ClickAsync(), discard: false);
         await Expect(editor).ToHaveTextAsync("Bozza terapia");
         await HandleNavigationDialogAsync(page, () => page.CloseAsync(new() { RunBeforeUnload = true }),
             discard: false, type: "beforeunload");
