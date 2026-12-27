@@ -8,7 +8,8 @@
 
 <AuthorizeViewCustom>
     <div class="app-shell">
-        <a class="skip-link" href="#main">Vai al contenuto</a>
+        <a class="skip-link" href="@(Navigation.Uri.Split('#')[0] + "#main")"
+           @onclick:preventDefault @onclick="FocusMainAsync">Vai al contenuto</a>
         <NavMenu AppVersion="@AppVersion" Section="@SectionName">
             <div class="side-theme">
                 <span class="oi theme-icon" aria-hidden="true"></span>
@@ -24,7 +25,7 @@
             <button type="button" id="menu" aria-label="Apri menu" aria-controls="sidebarMenu" aria-expanded="false">
                 <span class="oi oi-menu" aria-hidden="true"></span>
             </button>
-            <main id="main" tabindex="-1" class="app-main">
+            <main @ref="main" id="main" tabindex="-1" class="app-main">
                 @if (LicenseService.IsTrialExpired)
                 {
                     <div class="alert alert-danger trial-shell-banner trial-shell-banner-expired" role="alert">
@@ -51,6 +52,10 @@
 </AuthorizeViewCustom>
 
 @code {
+    private ElementReference main;
+
+    private Task FocusMainAsync() => main.FocusAsync().AsTask();
+
     private string SectionName => Navigation.ToBaseRelativePath(Navigation.Uri).Split(['/', '?', '#'])[0] switch
     {
         "guide" => "Guida",
