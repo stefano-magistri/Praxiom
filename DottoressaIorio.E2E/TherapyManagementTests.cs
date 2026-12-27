@@ -111,7 +111,7 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         var seed = Guid.NewGuid().ToString("N")[..8];
         var templateTitle = $"TPL-PREFILL-{seed}";
         var templateDescription = $"Template Desc {seed}";
-        var patientDetails = BuildPatientDetails(seed, "Th");
+        var patientDetails = BuildPatientDetails(seed, "Th") with { FirstName = "Nicolò", LastName = "D'Amico" };
 
         await Fixture.SeedTherapyTemplatesAsync([(templateTitle, templateDescription)]);
         var patientId = await SeedPatientWithDetailsAsync(patientDetails);
@@ -132,14 +132,14 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         await Expect(page.Locator("#Description-errors")).ToBeEmptyAsync();
         Assert.Equal(["Annulla", "Stampa", "Salva"], await GetTherapyFormActionLabelsAsync(page));
 
-        var popup = await ClickPrintExpectPopupAsync(page);
-        await popup.CloseAsync();
+        var pdfText = await PrintAndReadTherapyPdfAsync(page, "Nicolò_D'Amico_");
+        Assert.Contains(templateDescription, pdfText);
 
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Modifica terapia");
         Assert.Matches(@".*/patient/\d+/edit-therapy/(\?.*)?$", page.Url);
         await AssertPatientContextCollapsedAsync(page, patientDetails);
         await Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync(
-            "Terapia salvata e PDF aperto in una nuova scheda. Ora puoi continuare da questa schermata di modifica.");
+            "Terapia salvata. Se il PDF non si apre in una nuova scheda, riprova con Stampa.");
         await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync(templateDescription);
         var saved = Assert.Single(Fixture.GetActiveTherapies(patientId));
         Assert.Contains(templateDescription, saved.Description);
@@ -252,7 +252,7 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         Assert.Matches(@".*/patient/\d+/edit-therapy/?$", page.Url);
         await AssertPatientContextCollapsedAsync(page, patientDetails);
         await Expect(page.GetByRole(AriaRole.Status)).ToContainTextAsync(
-            "PDF aperto in una nuova scheda. La terapia resta modificabile in questa pagina.");
+            "Terapia salvata. Se il PDF non si apre in una nuova scheda, riprova con Stampa.");
         await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync(editedDescription);
 
         // Printing persisted the changes, so leaving without a second save must be safe.

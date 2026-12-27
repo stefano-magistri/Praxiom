@@ -106,6 +106,7 @@
     }
 
     private bool isSubmitting;
+    private bool saved;
     private int pendingTemplateId;
     private string pendingTemplateDescription = string.Empty;
     private TherapySubmitAction pendingSubmitAction = TherapySubmitAction.SaveAndClose;
@@ -159,7 +160,7 @@
 
     private async Task SubmitAsync(TherapySubmitAction action)
     {
-        if (isSubmitting)
+        if (isSubmitting || saved)
         {
             return;
         }
@@ -180,6 +181,8 @@
                 return;
             }
 
+            // A delayed second click must never insert another record while navigation is pending.
+            saved = true;
             await descriptionField.MarkSavedAsync();
             if (action == TherapySubmitAction.SaveAndPrint)
             {
