@@ -19,7 +19,9 @@
     {
         <div class="alert alert-success" role="status">@successMessage</div>
     }
-    <TherapyDescriptionField Label="Descrizione:"
+    <TherapyDescriptionField @ref="descriptionField"
+                             ProtectUnsavedChanges="true"
+                             Label="Descrizione:"
                              InputId="Description"
                              AriaLabel="Descrizione terapia"
                              TestId="therapy-description-editor"
@@ -55,6 +57,7 @@
 
     private Patient? patient;
     private Therapy model = new();
+    private TherapyDescriptionField descriptionField = default!;
     private EditContext editContext = default!;
     private string warningMessage = "";
     private string successMessage = "";
@@ -123,6 +126,7 @@
                 return;
             }
 
+            await descriptionField.MarkSavedAsync();
             if (action == TherapySubmitAction.SaveAndPrint)
             {
                 await OpenPrintAsync();

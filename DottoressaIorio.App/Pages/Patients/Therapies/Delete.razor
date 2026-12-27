@@ -1,28 +1,58 @@
 ﻿@page "/patient/{id:int}/delete-therapy"
 
 @inject PatientTherapyRepository repository
+@inject PatientRepository patientRepository
 @inject IUnitOfWork unitOfWork
 @inject NavigationManager navigationManager
 
 <PageHeader Title="Rimuovi Terapia"/>
 
-<ConfirmDeleteSection ConfirmationText="Vuoi rimuovere questa terapia?"
-                      CancelUrl="@CancelUrl"
-                      OnConfirm="@SaveAsync"/>
+@if (model is null || patient is null)
+{
+    <p>Terapia o paziente non trovato.</p>
+}
+else
+{
+    <div class="card patient-context-card mb-4" data-testid="therapy-summary-card">
+        <div class="card-body">
+            <h2 class="h5 mb-3">Riepilogo terapia</h2>
+            <dl class="row g-3 mb-0">
+                <div class="col-md-6">
+                    <dt class="text-muted small">Paziente</dt>
+                    <dd>@PatientNameFormatter.FormatFullName(patient.FirstName, patient.LastName)</dd>
+                </div>
+                <div class="col-md-6">
+                    <dt class="text-muted small">Data della terapia</dt>
+                    <dd>@model.CreatedDate.ToString("dd/MM/yyyy")</dd>
+                </div>
+                <div class="col-12">
+                    <dt class="text-muted small">Descrizione</dt>
+                    <dd class="therapy-template-delete-description">@StringExtensions.ToPlainText(model.Description)</dd>
+                </div>
+            </dl>
+        </div>
+    </div>
+
+    <ConfirmDeleteSection ConfirmationText="Vuoi rimuovere questa terapia?"
+                          CancelUrl="@($"/patient/{model.PatientId}/")"
+                          OnConfirm="@SaveAsync"/>
+}
 
 @code {
     [Parameter] public int Id { get; set; }
 
-    private Therapy model;
-    private string CancelUrl => model == null ? "/" : $"/patient/{model.PatientId}/";
+    private Therapy? model;
+    private Patient? patient;
 
     protected override async Task OnParametersSetAsync()
     {
         model = await repository.GetByIdAsync(Id);
+        patient = model is null ? null : await patientRepository.GetByIdAsync(model.PatientId);
     }
 
     private async Task SaveAsync()
     {
+        if (model is null || patient is null) return;
         await repository.DeleteAsync(model);
         await unitOfWork.SaveChangesAsync();
         navigationManager.NavigateTo($"/patient/{model.PatientId}/");

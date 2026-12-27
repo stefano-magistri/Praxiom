@@ -7,6 +7,101 @@ namespace DottoressaIorio.E2E;
 public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]
+    public async Task UnsavedTherapy_ShouldProtectSidebarTabCloseAndBackNavigation()
+    {
+        var seed = Guid.NewGuid().ToString("N")[..8];
+        var patientId = await Fixture.SeedPatientAsync("Anna", seed, $"{seed}@example.test", DateTime.Today.AddMonths(-18));
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{patientId}/");
+        await using var scope = context;
+        var write = page.GetByRole(AriaRole.Link, new() { Name = "Scrivi terapia" });
+        await Expect(page.GetByTestId("patient-context-summary")).ToContainTextAsync("1 anno");
+        await write.ClickAsync();
+        var editor = page.GetByTestId("therapy-description-editor").GetByRole(AriaRole.Textbox);
+        await page.GetByTestId("therapy-save-button").ClickAsync();
+        var errors = page.Locator("#Description-errors");
+        await Expect(errors).ToHaveTextAsync("La descrizione è richiesta.");
+        await editor.ClickAsync();
+        await editor.PressAsync("Control+b");
+        await page.Keyboard.InsertTextAsync("Bozza");
+        await Expect(errors).ToBeEmptyAsync();
+        await Expect(editor).ToBeFocusedAsync();
+        await page.Keyboard.InsertTextAsync(" terapia");
+        await Expect(editor.Locator("strong")).ToHaveTextAsync("Bozza terapia");
+
+        await HandleNavigationDialogAsync(page, () => page.GetByTestId("patients-nav-link").ClickAsync(), discard: false);
+        await Expect(editor).ToHaveTextAsync("Bozza terapia");
+        await HandleNavigationDialogAsync(page, () => page.CloseAsync(new() { RunBeforeUnload = true }),
+            discard: false, type: "beforeunload");
+        await Expect(editor).ToHaveTextAsync("Bozza terapia");
+        await HandleNavigationDialogAsync(page, () => page.EvaluateAsync("history.back()"), discard: true);
+        await Expect(write).ToBeVisibleAsync();
+        Assert.Empty(Fixture.GetActiveTherapies(patientId));
+
+        // Reverting to the original empty content must not block normal cancellation.
+        await write.ClickAsync();
+        await editor.ClickAsync();
+        await page.Keyboard.InsertTextAsync("Provvisorio");
+        await editor.PressAsync("Control+a");
+        await editor.PressAsync("Backspace");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Annulla" }).ClickAsync();
+        await Expect(write).ToBeVisibleAsync();
+    }
+
+    [Fact]
+    public async Task EditTherapy_ShouldRejectFormattingOnlyAndDiscardChangesOnlyOnConfirmation()
+    {
+        var seed = Guid.NewGuid().ToString("N")[..8];
+        var patientId = await Fixture.SeedPatientAsync("Ada", seed, $"{seed}@example.test", new DateTime(1980, 2, 1));
+        await Fixture.SeedTherapiesAsync(patientId, ["<p><strong>&nbsp;</strong><br></p>"]);
+        var original = Assert.Single(Fixture.GetActiveTherapies(patientId));
+        var (context, page) = await NewAuthorizedPageAsync($"/patient/{original.Id}/edit-therapy");
+        await using var scope = context;
+        await page.GetByTestId("therapy-save-button").ClickAsync();
+        var errors = page.Locator("#Description-errors");
+        await Expect(errors).ToHaveTextAsync("La descrizione è richiesta.");
+        await FillTherapyDescriptionAsync(page, "Nuova prescrizione");
+        await Expect(errors).ToBeEmptyAsync();
+        var leave = page.GetByTestId("patients-nav-link");
+        await HandleNavigationDialogAsync(page, () => leave.ClickAsync(), discard: false);
+        await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync("Nuova prescrizione");
+        await HandleNavigationDialogAsync(page, () => leave.ClickAsync(), discard: true);
+        await Expect(page.GetByTestId("patients-page")).ToBeVisibleAsync();
+        Assert.Equal(original, Assert.Single(Fixture.GetActiveTherapies(patientId)));
+    }
+
+    private static async Task HandleNavigationDialogAsync(IPage page, Func<Task> navigate, bool discard,
+        string type = "confirm")
+    {
+        var handled = new TaskCompletionSource<IDialog>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async void Respond(object? sender, IDialog dialog)
+        {
+            try
+            {
+                if (discard) await dialog.AcceptAsync();
+                else await dialog.DismissAsync();
+                handled.TrySetResult(dialog);
+            }
+            catch (Exception ex)
+            {
+                handled.TrySetException(ex);
+            }
+        }
+
+        page.Dialog += Respond;
+        try
+        {
+            await navigate();
+            var dialog = await handled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(type, dialog.Type);
+            if (type == "confirm") Assert.Contains("modifiche non salvate", dialog.Message);
+        }
+        finally
+        {
+            page.Dialog -= Respond;
+        }
+    }
+
+    [Fact]
     [Trait("Category", "E2ESmoke")]
     public async Task CreateTherapy_FromTemplate_ShouldShowActionsAndPrint()
     {
@@ -27,8 +122,11 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         await AssertPatientContextCollapsedAsync(page, patientDetails);
         await Expect(page.Locator("#TemplateId option").Filter(new LocatorFilterOptions { HasText = templateTitle }))
             .ToHaveCountAsync(1);
+        await page.GetByTestId("therapy-save-button").ClickAsync();
+        await Expect(page.Locator("#Description-errors")).ToHaveTextAsync("La descrizione è richiesta.");
         await page.Locator("#TemplateId").SelectOptionAsync(new SelectOptionValue { Label = templateTitle });
         await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync(templateDescription);
+        await Expect(page.Locator("#Description-errors")).ToBeEmptyAsync();
         Assert.Equal(["Annulla", "Stampa", "Salva"], await GetTherapyFormActionLabelsAsync(page));
 
         var popup = await ClickPrintExpectPopupAsync(page);
@@ -154,6 +252,11 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
             "PDF aperto in una nuova scheda. La terapia resta modificabile in questa pagina.");
         await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync(editedDescription);
 
+        // Printing persisted the changes, so leaving without a second save must be safe.
+        await page.GetByRole(AriaRole.Link, new() { Name = "Annulla" }).ClickAsync();
+        await page.GetByRole(AriaRole.Row).Filter(new() { HasText = editedDescription })
+            .GetByRole(AriaRole.Button, new() { Name = "Modifica" }).ClickAsync();
+        await Expect(page.GetByTestId("therapy-description-editor")).ToContainTextAsync(editedDescription);
         await SubmitEditTherapyFormAsync(page);
         await Expect(page.GetByText(editedDescription)).ToBeVisibleAsync();
     }
@@ -185,6 +288,11 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         await Expect(originalRow).ToHaveCountAsync(0);
         await editedRow.GetByRole(AriaRole.Button, new() { Name = "Elimina" }).ClickAsync();
         await Expect(page.GetByTestId("page-heading")).ToHaveTextAsync("Rimuovi Terapia");
+        var summary = page.GetByTestId("therapy-summary-card");
+        await Expect(summary).ToContainTextAsync($"Editdelnome{seed} Editdelcog{seed}");
+        await Expect(summary).ToContainTextAsync(therapy.Created.ToString("dd/MM/yyyy"));
+        await Expect(summary).ToContainTextAsync(editedDescription);
+        await Expect(summary).Not.ToContainTextAsync(description);
         await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Rimuovi" }).ClickAsync();
         await Expect(page.GetByRole(AriaRole.Link, new PageGetByRoleOptions { Name = "Scrivi terapia" }))
             .ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions { Timeout = 10000 });
@@ -252,11 +360,16 @@ public sealed class TherapyManagementTests(PlaywrightFixture fixture) : E2eTestB
         var other = page.GetByRole(AriaRole.Row).Filter(new() { HasText = otherDescription });
         await Expect(current).ToBeVisibleAsync();
         await Expect(other).ToContainTextAsync("03/02/2001");
+        var count = page.Locator(".therapies-card [aria-live=polite]");
+        await Expect(count).ToHaveTextAsync("2 terapie");
         const string currentDate = "15/04/2024";
         await Expect(current.GetByRole(AriaRole.Cell, new() { Name = currentDate })).ToBeVisibleAsync();
         await FillLiveFieldAsync(page.Locator("#therapySearch"), currentDate);
         await Expect(other).ToHaveCountAsync(0);
         await Expect(current).ToBeVisibleAsync();
+        await Expect(count).ToHaveTextAsync("1 terapia");
+        await FillLiveFieldAsync(page.Locator("#therapySearch"), "31/12/1999");
+        await Expect(count).ToHaveTextAsync("0 terapie");
     }
 
     [Fact]

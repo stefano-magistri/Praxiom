@@ -50,7 +50,7 @@ else
                                OnInput="SearchTherapies"
                                Placeholder="Cerca terapia nella descrizione o per data (gg/MM/aaaa)"/>
                 </div>
-                <span class="text-muted" aria-live="polite">@filteredTherapies.Count terapie</span>
+                <span class="text-muted" aria-live="polite">@filteredTherapies.Count @(filteredTherapies.Count == 1 ? "terapia" : "terapie")</span>
             </div>
 
             @if (DisplayedTherapies.Any())

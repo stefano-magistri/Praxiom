@@ -266,6 +266,39 @@ public class GenericRepositoryTests : IDisposable, IAsyncDisposable
     }
 
     [Fact]
+    public async Task SaveChangesAsync_RejectsFutureBirthDateOnInsertAndAcceptsToday()
+    {
+        var patient = new Patient { FirstName = "Anna", LastName = "Rossi", DateOfBirth = DateTime.Today.AddDays(1) };
+        await _repository.AddAsync(patient);
+        var error = await Assert.ThrowsAsync<ValidationException>(() => _unitOfWork.SaveChangesAsync());
+        Assert.Equal("La data di nascita non può essere futura.", error.Message);
+        Assert.Empty(await _context.Patients.AsNoTracking().ToListAsync());
+
+        var today = DateTime.Today;
+        patient.DateOfBirth = today;
+        await _unitOfWork.SaveChangesAsync();
+        Assert.Equal(today, (await _context.Patients.AsNoTracking().SingleAsync()).DateOfBirth);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_RejectsOutOfRangeBirthDateOnEditAndPreservesOriginal()
+    {
+        var original = new DateTime(1900, 1, 1);
+        var patient = new Patient { FirstName = "Anna", LastName = "Rossi", DateOfBirth = original };
+        await _repository.AddAsync(patient);
+        await _unitOfWork.SaveChangesAsync();
+
+        foreach (var invalid in new[] { DateTime.Today.AddDays(1), original.AddDays(-1) })
+        {
+            patient.DateOfBirth = invalid;
+            await _repository.UpdateAsync(patient);
+            var error = await Assert.ThrowsAsync<ValidationException>(() => _unitOfWork.SaveChangesAsync());
+            Assert.Contains(nameof(Patient.DateOfBirth), error.ValidationResult.MemberNames);
+            Assert.Equal(original, (await _context.Patients.AsNoTracking().SingleAsync()).DateOfBirth);
+        }
+    }
+
+    [Fact]
     public async Task SaveChangesAsync_ShouldThrowValidationException_ForInvalidEmail()
     {
         var patient = new Patient

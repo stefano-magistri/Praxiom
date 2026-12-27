@@ -127,8 +127,25 @@ window.dottoressaRichText = (() => {
         return quill.getSemanticHTML().trim();
     };
 
+    const warnBeforeUnload = event => {
+        event.preventDefault();
+        event.returnValue = true;
+    };
+
+    // Compare Quill's own representation so legacy plain text and undo stay clean.
+    const trackChanges = (instance, html) => {
+        const dirty = html !== instance.savedHtml;
+        if (!instance.beforeUnload || instance.dirty === dirty) return;
+        instance.dirty = dirty;
+        if (dirty) {
+            window.addEventListener('beforeunload', instance.beforeUnload);
+        } else {
+            window.removeEventListener('beforeunload', instance.beforeUnload);
+        }
+    };
+
     return {
-        init: (editorId, toolbarId, dotNetRef, initialValue) => {
+        init: (editorId, toolbarId, dotNetRef, initialValue, protectUnsavedChanges) => {
             const editorElement = document.getElementById(editorId);
             if (!editorElement) {
                 return;
@@ -152,15 +169,22 @@ window.dottoressaRichText = (() => {
                 if (event.key === 'Tab') event.stopImmediatePropagation();
             }, true);
             setEditorValue(quill, initialValue);
+            const instance = {
+                quill,
+                dirty: false,
+                savedHtml: getSemanticHtml(quill),
+                beforeUnload: protectUnsavedChanges ? event => warnBeforeUnload(event) : null
+            };
+            editors[editorId] = instance;
             quill.on('text-change', (_, __, source) => {
                 if (source !== 'user') {
                     return;
                 }
 
-                dotNetRef.invokeMethodAsync('OnHtmlChanged', getSemanticHtml(quill));
+                const html = getSemanticHtml(quill);
+                trackChanges(instance, html);
+                dotNetRef.invokeMethodAsync('OnHtmlChanged', html);
             });
-
-            editors[editorId] = { quill, dotNetRef };
         },
         setValue: (editorId, value) => {
             const instance = editors[editorId];
@@ -169,6 +193,17 @@ window.dottoressaRichText = (() => {
             }
 
             setEditorValue(instance.quill, value);
+            trackChanges(instance, getSemanticHtml(instance.quill));
+        },
+        confirmNavigation: editorId => {
+            return !editors[editorId]?.dirty ||
+                window.confirm('La terapia contiene modifiche non salvate. Vuoi uscire e perderle?');
+        },
+        markSaved: editorId => {
+            const instance = editors[editorId];
+            if (!instance) return;
+            instance.savedHtml = getSemanticHtml(instance.quill);
+            trackChanges(instance, instance.savedHtml);
         },
         dispose: (editorId) => {
             const instance = editors[editorId];
@@ -176,6 +211,7 @@ window.dottoressaRichText = (() => {
                 return;
             }
 
+            if (instance.beforeUnload) window.removeEventListener('beforeunload', instance.beforeUnload);
             delete editors[editorId];
         }
     };
