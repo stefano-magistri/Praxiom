@@ -16,11 +16,12 @@
     align-items: center;
 }
 .patients-toolbar, .therapy-section-toolbar { padding: 17px 20px; }
+.patients-card .trial-inline-message { margin-inline: 20px; }
 .patients-toolbar-search, .therapy-section-search { flex: 1 1 300px; max-width: 500px; min-width: 0; }
 .search { position: relative; }
 .search .oi { position: absolute; bottom: 12px; left: 13px; color: var(--muted); pointer-events: none; }
 .search input[type=text] { padding-left: 42px; }
-:is(.patients-toolbar, .therapy-section-toolbar) + p { padding: 0 20px 20px; }
+:is(.patients-toolbar, .therapy-section-toolbar) ~ p.mb-0 { padding: 0 20px 20px; }
 .card-body:has(> :is(.patients-toolbar,.therapy-section-toolbar)) { padding: 0; }
 .table-responsive { overflow-x: auto; border-radius: 0 0 12px 12px; }
 .patients-table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -121,6 +122,7 @@ tbody tr:hover { background: var(--hover); }
     .patient-context-compact-main { flex-basis: 150px; }
     .page-heading { margin-bottom: var(--space); }
     .patients-toolbar, .therapy-section-toolbar, .pagination { padding: 14px; }
+    .patients-card .trial-inline-message { margin-inline: 14px; }
     .patients-table thead {
         position: absolute;
         width: 1px;
