@@ -2,6 +2,7 @@ using DottoressaIorio.App.Helpers;
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Unit")]
 public class DateFormattingTests
 {
     [Fact]

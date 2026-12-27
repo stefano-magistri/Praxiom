@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Microsoft.Playwright;
+using UglyToad.PdfPig;
 using static Microsoft.Playwright.Assertions;
 
 namespace DottoressaIorio.E2E;
@@ -8,6 +10,8 @@ namespace DottoressaIorio.E2E;
 /// <summary>
 /// Provides common Playwright helpers for authenticated end-to-end scenarios.
 /// </summary>
+[Trait("Category", "E2E")]
+[Trait("OS", "Windows")]
 public abstract class E2eTestBase(PlaywrightFixture fixture)
 {
     protected PlaywrightFixture Fixture { get; } = fixture;
@@ -15,14 +19,97 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
     /// <summary>
     /// Creates a browser page and waits for the authenticated shell to become interactive.
     /// </summary>
-    protected async Task<(IBrowserContext Context, IPage Page)> NewAuthorizedPageAsync(string path = "/")
+    protected async Task<(PageSession Context, IPage Page)> NewAuthorizedPageAsync(
+        string path = "/", PlaywrightFixture? host = null, [CallerMemberName] string test = "")
     {
-        var context = await Fixture.NewContextAsync();
-        var page = await context.NewPageAsync();
-        await page.GotoAsync(path, new PageGotoOptions { WaitUntil = WaitUntilState.Load });
-        await EnsureAuthorizedShellAsync(page);
-        await WaitForInteractiveReadyAsync(page);
-        return (context, page);
+        var fixtureHost = host ?? Fixture;
+        var context = await fixtureHost.NewContextAsync();
+        var session = new PageSession(context, fixtureHost.Settings.BaseUrl, test);
+        try
+        {
+            var page = await context.NewPageAsync();
+            session.Observe(page);
+            await InitializePageAsync(page, path);
+            return (session, page);
+        }
+        catch
+        {
+            await session.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static async Task InitializePageAsync(IPage page, string path)
+    {
+        // InteractiveServer replaces the prerendered main element. Capture it before
+        // navigation so even a fast circuit connection cannot race the readiness check.
+        await page.AddInitScriptAsync("""
+            const observer = new MutationObserver(() => {
+                const main = document.getElementById('main');
+                if (!main) return;
+                window.prerenderedMain = main;
+                observer.disconnect();
+            });
+            observer.observe(document, { childList: true, subtree: true });
+            """);
+        await NavigateToInteractivePageAsync(page, path);
+    }
+
+    // xUnit reports the outcome after teardown. CI collects only files for failed
+    // methods from the staging directory. Keep network bodies and headers out of it.
+    protected sealed class PageSession(IBrowserContext context, string baseUrl, string test) : IAsyncDisposable
+    {
+        public IAPIRequestContext APIRequest => context.APIRequest;
+        private readonly string? directory = Environment.GetEnvironmentVariable("E2E_DIAGNOSTICS");
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> events = new();
+        private IPage? page;
+
+        internal void Observe(IPage current)
+        {
+            if (string.IsNullOrWhiteSpace(directory)) return;
+            page = current;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            void Record(string message) => events.Enqueue($"{watch.ElapsedMilliseconds}ms {message}");
+            page.FrameNavigated += (_, _) => Record("navigation");
+            page.Load += (_, _) => Record("loaded");
+            page.PageError += (_, _) => Record("page error");
+            page.RequestFailed += (_, _) => Record("request failed");
+            page.Response += (_, response) =>
+            {
+                if (response.Status >= 400 || response.Request.IsNavigationRequest)
+                    Record($"HTTP {response.Status} {response.Request.ResourceType}");
+            };
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                if (page is null || string.IsNullOrWhiteSpace(directory)) return;
+                Directory.CreateDirectory(directory);
+                var prefix = Path.Combine(directory, $"{test}-{Guid.NewGuid():N}");
+                await File.WriteAllLinesAsync(prefix + ".trace.txt", events);
+                var origin = new Uri(baseUrl);
+                if (!page.IsClosed && origin.IsLoopback && Uri.TryCreate(page.Url, UriKind.Absolute, out var url)
+                    && url.GetLeftPart(UriPartial.Authority) == origin.GetLeftPart(UriPartial.Authority)
+                    && await page.Locator("#main").IsVisibleAsync())
+                {
+                    await page.ScreenshotAsync(new()
+                    {
+                        Path = prefix + ".png", Timeout = 3000,
+                        Mask = [page.Locator("input, textarea, [contenteditable], tbody, .patient-context-card, pre, iframe")]
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"E2E diagnostics unavailable ({ex.GetType().Name}).");
+            }
+            finally
+            {
+                await context.DisposeAsync();
+            }
+        }
     }
 
     /// <summary>
@@ -38,131 +125,48 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         await Expect(page.GetByTestId("patients-nav-link")).ToBeVisibleAsync();
     }
 
-    protected static async Task<int> CreatePatientAsync(IPage page, string firstName, string lastName, string email,
-        string dateOfBirth)
+    protected static async Task NavigateToInteractivePageAsync(IPage page, string path)
     {
-        await page.GotoAsync("/create-patient", new PageGotoOptions { WaitUntil = WaitUntilState.Load });
-        await WaitForInteractiveReadyAsync(page);
-        var firstNameInput = page.Locator("#FirstName");
-        var lastNameInput = page.Locator("#LastName");
-        var dateOfBirthInput = page.Locator("#DateOfBirth");
-        var emailInput = page.Locator("#Email");
-
-        await Expect(firstNameInput).ToBeVisibleAsync();
-        await FillBoundFieldAsync(firstNameInput, firstName);
-        await FillBoundFieldAsync(lastNameInput, lastName);
-        await FillDateFieldAsync(dateOfBirthInput, dateOfBirth);
-        await FillBoundFieldAsync(emailInput, email);
-        await SubmitCreatePatientFormAsync(page);
-
-        var match = Regex.Match(page.Url, @"/patient/(\d+)/?");
-        if (!match.Success) throw new InvalidOperationException($"Could not extract patient id from URL: {page.Url}");
-
-        return int.Parse(match.Groups[1].Value);
+        await page.GotoAsync(path);
+        await EnsureAuthorizedShellAsync(page);
+        await page.WaitForFunctionAsync("""
+            () => window.prerenderedMain && !window.prerenderedMain.isConnected &&
+                document.getElementById('main') !== null
+            """, null, new() { Timeout = 5000 });
+        await page.EvaluateAsync("delete window.prerenderedMain");
+        await Expect(page.GetByTestId("patients-nav-link")).ToBeVisibleAsync();
     }
 
-    protected static async Task CreateTherapyTemplateAsync(IPage page, string title, string description)
+    protected static Task FillTherapyDescriptionAsync(IPage page, string value) =>
+        FillRichTextEditorAsync(page.GetByTestId("therapy-description-editor"), value);
+
+    protected static Task FillTemplateDescriptionAsync(IPage page, string value) =>
+        FillRichTextEditorAsync(page.GetByTestId("template-description-editor"), value);
+
+    private static async Task FillRichTextEditorAsync(ILocator editor, string value)
     {
-        await page.GotoAsync("/create-therapy-template",
-            new PageGotoOptions { WaitUntil = WaitUntilState.Load });
-        await WaitForInteractiveReadyAsync(page);
-        var titleInput = page.Locator("#Title");
-        await Expect(titleInput).ToBeVisibleAsync();
-        await FillBoundFieldAsync(titleInput, title);
-        await FillTemplateDescriptionAsync(page, description);
-        await SubmitTemplateFormAsync(page);
-    }
-
-    protected static async Task CreateTherapyAsync(IPage page, int patientId, string description)
-    {
-        await page.GotoAsync($"/patient/{patientId}/create-therapy",
-            new PageGotoOptions { WaitUntil = WaitUntilState.Load });
-        await WaitForInteractiveReadyAsync(page);
-        await FillTherapyDescriptionAsync(page, description);
-        await SubmitCreateTherapyFormAsync(page);
-    }
-
-    protected static async Task FillTherapyDescriptionAsync(IPage page, string value)
-    {
-        var editor = page.GetByTestId("therapy-description-editor");
-        if (await editor.CountAsync() > 0 && await editor.First.IsVisibleAsync())
-        {
-            await FillRichTextEditorAsync(page, editor.First, value);
-            return;
-        }
-
-        await FillBoundFieldAsync(page.Locator("#Description"), value);
-    }
-
-    protected static async Task FillTemplateDescriptionAsync(IPage page, string value)
-    {
-        var editor = page.GetByTestId("template-description-editor");
-        if (await editor.CountAsync() > 0 && await editor.First.IsVisibleAsync())
-        {
-            await FillRichTextEditorAsync(page, editor.First, value);
-            return;
-        }
-
-        await FillBoundFieldAsync(page.Locator("#Description"), value);
-    }
-
-    private static async Task FillRichTextEditorAsync(IPage page, ILocator editor, string value)
-    {
-        await editor.ClickAsync();
-        await page.Keyboard.PressAsync("Control+A");
-        await page.Keyboard.PressAsync("Backspace");
+        // Quill creates the editable textbox in OnAfterRenderAsync.
+        var input = editor.GetByRole(AriaRole.Textbox);
+        await input.ClickAsync();
+        await input.PressAsync("Control+A");
+        await input.PressAsync("Backspace");
         if (!string.IsNullOrEmpty(value))
-        {
-            await page.Keyboard.InsertTextAsync(value);
-        }
+            await input.Page.Keyboard.InsertTextAsync(value);
 
-        await page.Keyboard.PressAsync("Tab");
-        await Task.Delay(50);
+        await input.PressAsync("Tab");
+        await Expect(input).Not.ToBeFocusedAsync();
+        await Expect(input).ToHaveTextAsync(value);
     }
 
     protected static async Task FillBoundFieldAsync(ILocator locator, string value)
     {
         await Expect(locator).ToBeVisibleAsync();
         await locator.FocusAsync();
-        await locator.FillAsync(string.Empty);
-        await locator.PressSequentiallyAsync(value);
-        if (!string.Equals(await locator.InputValueAsync(), value, StringComparison.Ordinal))
-        {
-            await locator.FillAsync(value);
-        }
-        if (!string.Equals(await locator.InputValueAsync(), value, StringComparison.Ordinal))
-        {
-            await locator.EvaluateAsync(
-                "(element, nextValue) => { element.value = nextValue; element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true })); }",
-                value);
-        }
-        await locator.PressAsync("Tab");
-        await Task.Delay(50);
-    }
-
-    protected static async Task FillDateFieldAsync(ILocator locator, string value)
-    {
-        await Expect(locator).ToBeVisibleAsync();
-        await locator.FocusAsync();
         await locator.FillAsync(value);
-        if (!string.Equals(await locator.InputValueAsync(), value, StringComparison.Ordinal))
-        {
-            await locator.FillAsync(value);
-        }
-        if (!string.Equals(await locator.InputValueAsync(), value, StringComparison.Ordinal))
-        {
-            await locator.EvaluateAsync(
-                "(element, nextValue) => { element.value = nextValue; element.dispatchEvent(new Event('input', { bubbles: true })); element.dispatchEvent(new Event('change', { bubbles: true })); }",
-                value);
-        }
-        await locator.PressAsync("Tab");
-        await Task.Delay(50);
-    }
-
-    protected static async Task WaitForInteractiveReadyAsync(IPage page)
-    {
-        await page.WaitForLoadStateAsync(LoadState.DOMContentLoaded);
-        await page.WaitForTimeoutAsync(150);
+        // Blazor's default binding commits on change when the control loses focus.
+        await locator.BlurAsync();
+        await Expect(locator).Not.ToBeFocusedAsync();
+        await Expect(locator).ToHaveValueAsync(value);
     }
 
     protected static async Task SubmitTemplateFormAsync(IPage page)
@@ -171,7 +175,7 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         {
             await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Salva" }).ClickAsync();
             await page.WaitForURLAsync("**/therapy-templates", new PageWaitForURLOptions { Timeout = 5000 });
-            await WaitForInteractiveReadyAsync(page);
+            await Expect(page.Locator("#templateSearch")).ToBeVisibleAsync();
         }
         catch (TimeoutException)
         {
@@ -212,18 +216,13 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         try
         {
             await page.WaitForURLAsync(new Regex(@".*/patient/\d+/?$"), new PageWaitForURLOptions { Timeout = 5000 });
-            await WaitForInteractiveReadyAsync(page);
+            await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Scrivi terapia" })).ToBeVisibleAsync();
             return;
         }
-        catch (TimeoutException)
+        catch (TimeoutException ex)
         {
             if (await duplicatePatientWarning.IsVisibleAsync())
-            {
-                await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Salva" }).ClickAsync();
-                await page.WaitForURLAsync(new Regex(@".*/patient/\d+/?$"), new PageWaitForURLOptions { Timeout = 5000 });
-                await WaitForInteractiveReadyAsync(page);
-                return;
-            }
+                throw new InvalidOperationException("Unexpected duplicate patient warning. Creation was not confirmed.", ex);
         }
 
         var warnings = await page.Locator(".alert").AllInnerTextsAsync();
@@ -240,7 +239,7 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         {
             await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Salva" }).ClickAsync();
             await page.WaitForURLAsync(new Regex(@".*/patient/\d+/?$"), new PageWaitForURLOptions { Timeout = 5000 });
-            await WaitForInteractiveReadyAsync(page);
+            await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Scrivi terapia" })).ToBeVisibleAsync();
         }
         catch (TimeoutException)
         {
@@ -258,7 +257,7 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         {
             await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Salva" }).ClickAsync();
             await page.WaitForURLAsync(new Regex(@".*/patient/\d+/?$"), new PageWaitForURLOptions { Timeout = 5000 });
-            await WaitForInteractiveReadyAsync(page);
+            await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Scrivi terapia" })).ToBeVisibleAsync();
         }
         catch (TimeoutException)
         {
@@ -283,18 +282,69 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         return await popupTask;
     }
 
-    protected static async Task ClickPrintExpectNoPopupAsync(IPage page)
+    protected static async Task<string> PrintAndReadTherapyPdfAsync(IPage page)
     {
+        // Chromium's PDF viewer can discard the navigation body before BodyAsync runs.
+        // Capture the real server response and forward that same response to the popup.
+        const string pattern = "**/pdf/therapy/**";
+        var pdf = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task CapturePdfAsync(IRoute route)
+        {
+            try
+            {
+                var response = await route.FetchAsync(new() { MaxRedirects = 0 });
+                await route.FulfillAsync(new() { Response = response });
+                Assert.Equal(200, response.Status);
+                Assert.Equal("application/pdf", response.Headers["content-type"].Split(';')[0].Trim(), ignoreCase: true);
+                pdf.TrySetResult(await response.BodyAsync());
+            }
+            catch (Exception ex)
+            {
+                pdf.TrySetException(ex);
+            }
+        }
+
+        await page.Context.RouteAsync(pattern, CapturePdfAsync);
+        IPage? popup = null;
         try
         {
-            var popupTask = page.WaitForPopupAsync(new PageWaitForPopupOptions { Timeout = 1500 });
+            popup = await ClickPrintExpectPopupAsync(page);
+            using var document = PdfDocument.Open(await pdf.Task.WaitAsync(TimeSpan.FromSeconds(30)));
+            Assert.True(document.NumberOfPages > 0);
+            return string.Join("\n", document.GetPages().Select(p => p.Text))
+                .Normalize(System.Text.NormalizationForm.FormKC);
+        }
+        finally
+        {
+            await page.Context.UnrouteAsync(pattern, (Func<IRoute, Task>)CapturePdfAsync);
+            if (popup is not null) await popup.CloseAsync();
+        }
+    }
+
+    protected static async Task ClickPrintExpectNoPopupAsync(IPage page)
+    {
+        var opened = new TaskCompletionSource<IPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnPopup(object? sender, IPage popup) => opened.TrySetResult(popup);
+
+        page.Popup += OnPopup;
+        try
+        {
             await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Stampa" }).ClickAsync();
-            var popup = await popupTask;
+            IPage popup;
+            try
+            {
+                popup = await opened.Task.WaitAsync(TimeSpan.FromMilliseconds(1500));
+            }
+            catch (TimeoutException)
+            {
+                return;
+            }
             await popup.CloseAsync();
             throw new InvalidOperationException("Unexpected print popup opened.");
         }
-        catch (TimeoutException)
+        finally
         {
+            page.Popup -= OnPopup;
         }
     }
 
@@ -304,7 +354,7 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         {
             await page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Salva" }).ClickAsync();
             await page.WaitForURLAsync(new Regex(@".*/patient/\d+/?$"), new PageWaitForURLOptions { Timeout = 5000 });
-            await WaitForInteractiveReadyAsync(page);
+            await Expect(page.GetByRole(AriaRole.Link, new() { Name = "Scrivi terapia" })).ToBeVisibleAsync();
         }
         catch (TimeoutException)
         {

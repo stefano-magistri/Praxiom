@@ -22,7 +22,8 @@ public static class AuthorizationExtensions
             return true;
         }
 
-        return !string.IsNullOrWhiteSpace(identityName) &&
+        return isAuthenticated &&
+               !string.IsNullOrWhiteSpace(identityName) &&
                !string.IsNullOrWhiteSpace(allowedUsername) &&
                identityName.Equals(allowedUsername, StringComparison.InvariantCultureIgnoreCase);
     }

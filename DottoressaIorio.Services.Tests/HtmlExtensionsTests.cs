@@ -3,6 +3,7 @@ namespace DottoressaIorio.Services.Tests;
 /// <summary>
 /// Contains unit tests for the StringExtensions class, specifically testing HTML conversion functionality.
 /// </summary>
+[Trait("Category", "Unit")]
 public class HtmlExtensionsTests
 {
     /// <summary>

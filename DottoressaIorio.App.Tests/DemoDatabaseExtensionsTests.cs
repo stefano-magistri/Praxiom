@@ -2,6 +2,7 @@ using DottoressaIorio.App.Middleware;
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Integration")]
 public class DemoDatabaseExtensionsTests
 {
     [Theory]

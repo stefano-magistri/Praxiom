@@ -3,6 +3,7 @@ using DottoressaIorio.Services.Pdf;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class PdfHtmlBuilderTests
 {
     [Fact]

@@ -54,7 +54,7 @@
                            AutoFocus="true"
                            Placeholder="Cerca paziente per nome o cognome..."/>
             </div>
-            <span class="text-muted" aria-live="polite">@FilteredPatients?.Count pazienti</span>
+            <span class="text-muted" aria-live="polite">@FilteredPatientCount pazienti</span>
         </div>
 
         @if (!string.IsNullOrWhiteSpace(CreationInlineMessage))

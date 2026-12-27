@@ -7,6 +7,7 @@ using SQLitePCL;
 
 namespace DottoressaIorio.App.Repository.Tests.Repositories;
 
+[Trait("Category", "Integration")]
 public sealed class EfUnitOfWorkTests : IDisposable
 {
     private readonly SqliteConnection _connection;

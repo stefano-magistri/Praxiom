@@ -2,6 +2,7 @@ using DottoressaIorio.Services.Patients;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class PatientAgeCalculatorTests
 {
     [Fact]

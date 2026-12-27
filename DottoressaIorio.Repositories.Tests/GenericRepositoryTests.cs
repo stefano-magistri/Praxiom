@@ -9,6 +9,7 @@ namespace DottoressaIorio.App.Repository.Tests.Repositories;
 /// <summary>
 ///     Contains unit tests for the GenericRepository class, testing basic CRUD operations.
 /// </summary>
+[Trait("Category", "Unit")]
 public class GenericRepositoryTests : IDisposable, IAsyncDisposable
 {
     private readonly ApplicationDbContext _context;

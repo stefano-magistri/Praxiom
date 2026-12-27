@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Unit")]
 public class HostingEnvironmentExtensionsTests
 {
     [Fact]

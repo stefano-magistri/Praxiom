@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Net;
 using System.Net.Sockets;
+using DottoressaIorio.Models;
 using DottoressaIorio.Services.Licensing;
 using DottoressaIorio.Services.SqlLiteEncryption;
 using Microsoft.Data.Sqlite;
@@ -77,8 +78,20 @@ public sealed class PlaywrightFixture : IAsyncLifetime
     /// <summary>
     /// Seeds test patients directly into the temporary SQLite database.
     /// </summary>
-    public async Task<IReadOnlyList<int>> SeedPatientsAsync(
-        IEnumerable<(string FirstName, string LastName, string Email, DateTime DateOfBirth)> patients)
+    public Task<IReadOnlyList<int>> SeedPatientsAsync(
+        IEnumerable<(string FirstName, string LastName, string Email, DateTime DateOfBirth)> patients) =>
+        InsertPatientsAsync(patients.Select(p => new Patient
+        {
+            FirstName = p.FirstName, LastName = p.LastName, Email = p.Email, DateOfBirth = p.DateOfBirth
+        }));
+
+    public async Task<int> SeedPatientAsync(Patient patient) =>
+        (await InsertPatientsAsync([patient])).Single();
+
+    public async Task<int> SeedPatientAsync(string firstName, string lastName, string email, DateTime dateOfBirth) =>
+        (await SeedPatientsAsync([(firstName, lastName, email, dateOfBirth)])).Single();
+
+    private async Task<IReadOnlyList<int>> InsertPatientsAsync(IEnumerable<Patient> patients)
     {
         using var connection = CreateTestDatabaseConnection();
         using var transaction = connection.BeginTransaction();
@@ -93,14 +106,18 @@ public sealed class PlaywrightFixture : IAsyncLifetime
                                   ("Title", "FirstName", "LastName", "DateOfBirth", "PlaceOfBirth", "Gender", "PhoneNumber",
                                    "Email", "Notes", "CreatedDate", "EditDate", "Deleted")
                                   VALUES
-                                  (NULL, $firstName, $lastName, $dateOfBirth, NULL, NULL, NULL,
-                                   $email, NULL, $createdDate, NULL, 0);
+                                  (NULL, $firstName, $lastName, $dateOfBirth, $placeOfBirth, $gender, $phone,
+                                   $email, $notes, $createdDate, NULL, 0);
                                   SELECT last_insert_rowid();
                                   """;
             command.Parameters.AddWithValue("$firstName", patient.FirstName);
             command.Parameters.AddWithValue("$lastName", patient.LastName);
             command.Parameters.AddWithValue("$dateOfBirth", patient.DateOfBirth);
-            command.Parameters.AddWithValue("$email", patient.Email);
+            command.Parameters.AddWithValue("$placeOfBirth", (object?)patient.PlaceOfBirth ?? DBNull.Value);
+            command.Parameters.AddWithValue("$gender", (object?)patient.Gender ?? DBNull.Value);
+            command.Parameters.AddWithValue("$phone", (object?)patient.PhoneNumber ?? DBNull.Value);
+            command.Parameters.AddWithValue("$notes", (object?)patient.Notes ?? DBNull.Value);
+            command.Parameters.AddWithValue("$email", (object?)patient.Email ?? DBNull.Value);
             command.Parameters.AddWithValue("$createdDate", DateTime.UtcNow);
 
             patientIds.Add(Convert.ToInt32((long)(await command.ExecuteScalarAsync()
@@ -141,7 +158,7 @@ public sealed class PlaywrightFixture : IAsyncLifetime
     /// <summary>
     /// Seeds therapies directly into the temporary SQLite database.
     /// </summary>
-    public async Task SeedTherapiesAsync(int patientId, IEnumerable<string> descriptions)
+    public async Task SeedTherapiesAsync(int patientId, IEnumerable<string> descriptions, DateTime? createdDate = null)
     {
         using var connection = CreateTestDatabaseConnection();
         using var transaction = connection.BeginTransaction();
@@ -158,7 +175,7 @@ public sealed class PlaywrightFixture : IAsyncLifetime
                                   """;
             command.Parameters.AddWithValue("$description", description);
             command.Parameters.AddWithValue("$patientId", patientId);
-            command.Parameters.AddWithValue("$createdDate", DateTime.UtcNow);
+            command.Parameters.AddWithValue("$createdDate", createdDate ?? DateTime.UtcNow);
             await command.ExecuteNonQueryAsync();
         }
 
@@ -228,13 +245,62 @@ public sealed class PlaywrightFixture : IAsyncLifetime
         }
     }
 
-    private async Task StartApplicationAsync()
+    // Trial switches are process-wide startup options. Share only the browser with the normal host.
+    internal async Task WithTrialHostAsync(LicenseLaunchMode mode, Func<PlaywrightFixture, Task> test)
+    {
+        var trial = new PlaywrightFixture
+        {
+            Settings = ResolveRuntimeSettings(new E2eSettings()),
+            _browser = _browser
+        };
+        try
+        {
+            await trial.StartApplicationAsync(mode);
+            await test(trial);
+        }
+        finally
+        {
+            await trial.StopApplicationAsync();
+        }
+    }
+
+    internal List<(int Id, string Description, DateTime Created)> GetActiveTherapies(int patientId)
+    {
+        using var db = CreateTestDatabaseConnection();
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            SELECT TherapyId, Description, CreatedDate FROM Therapies
+            WHERE PatientId = $patientId AND Deleted = 0
+            """;
+        command.Parameters.AddWithValue("$patientId", patientId);
+        using var reader = command.ExecuteReader();
+        var therapies = new List<(int, string, DateTime)>();
+        while (reader.Read())
+            therapies.Add((reader.GetInt32(0), reader.GetString(1), reader.GetDateTime(2)));
+        return therapies;
+    }
+
+    internal (long Patients, long Templates, long Therapies) GetRecordCounts()
+    {
+        using var db = CreateTestDatabaseConnection();
+        using var command = db.CreateCommand();
+        command.CommandText = """
+            SELECT (SELECT COUNT(*) FROM Patients), (SELECT COUNT(*) FROM TherapyTemplates),
+                   (SELECT COUNT(*) FROM Therapies)
+            """;
+        using var reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        return (reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2));
+    }
+
+    private async Task StartApplicationAsync(LicenseLaunchMode mode = LicenseLaunchMode.None)
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "DottoressaIorio.E2E", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
 
-        var currentUsername = GetCurrentWindowsIdentityName();
-        var machineId = ReadMachineGuid();
+        var trial = mode != LicenseLaunchMode.None;
+        var currentUsername = trial ? @"TEST\doctor" : GetCurrentWindowsIdentityName();
+        var machineId = trial ? "trial-machine" : ReadMachineGuid();
         if (string.IsNullOrWhiteSpace(currentUsername) || string.IsNullOrWhiteSpace(machineId))
         {
             throw new InvalidOperationException("Unable to determine the current Windows identity or machine id for E2E license generation.");
@@ -242,14 +308,14 @@ public sealed class PlaywrightFixture : IAsyncLifetime
 
         using var rsa = RSA.Create(2048);
         var licensePath = Path.Combine(_tempDirectory, LocalLicenseDefaults.LicenseFileName);
-        // E2E runs create a real signed license tied to the current machine/user so production validation code stays in play.
+        // Development normally bypasses validation. Explicit trial switches take precedence.
         var token = LocalLicenseToken.CreateSignedLicense(
             new LicensePayload(LocalLicenseDefaults.ProductName, machineId, currentUsername),
             rsa.ExportPkcs8PrivateKeyPem());
         await File.WriteAllTextAsync(licensePath, token);
 
         var repoRoot = ResolveRepositoryRoot();
-        SeedDatabaseIfAvailable(repoRoot.FullName, _tempDirectory);
+        if (!trial) SeedDatabaseIfAvailable(repoRoot.FullName, _tempDirectory);
         var appAssemblyPath = ResolveAppAssemblyPath(repoRoot.FullName);
 
         _appProcess = new Process
@@ -260,6 +326,12 @@ public sealed class PlaywrightFixture : IAsyncLifetime
                 licensePath,
                 rsa.ExportSubjectPublicKeyInfoPem())
         };
+
+        if (trial)
+        {
+            _appProcess.StartInfo.Environment["UseDemoDatabase"] = "false";
+            _appProcess.StartInfo.Arguments += mode == LicenseLaunchMode.TrialExpired ? " --trial-expired" : " --trial-active";
+        }
 
         _appStdout.Clear();
         _appStderr.Clear();
@@ -462,28 +534,12 @@ public sealed class PlaywrightFixture : IAsyncLifetime
 
     private static string ResolveAppAssemblyPath(string repoRootPath)
     {
-        var appBinDirectory = Path.Combine(repoRootPath, "DottoressaIorio.App", "bin");
-        if (!Directory.Exists(appBinDirectory))
-        {
-            throw new DirectoryNotFoundException($"App build output directory not found: {appBinDirectory}");
-        }
-
-        var candidates = Directory
-            .EnumerateFiles(appBinDirectory, "DottoressaIorio.App.dll", SearchOption.AllDirectories)
-            .Where(path => path.Contains($"{Path.DirectorySeparatorChar}net10.0{Path.DirectorySeparatorChar}",
-                StringComparison.OrdinalIgnoreCase))
-            .Select(path => new FileInfo(path))
-            .OrderByDescending(file => file.LastWriteTimeUtc)
-            .ToList();
-
-        if (candidates.Count == 0)
-        {
-            throw new FileNotFoundException(
-                "Built app assembly not found for E2E startup. Build DottoressaIorio.App before running E2E tests.",
-                Path.Combine(appBinDirectory, "**", "net10.0", "DottoressaIorio.App.dll"));
-        }
-
-        return candidates[0].FullName;
+        // Never pick a newer DLL from a different build configuration or publish folder.
+        var output = new DirectoryInfo(AppContext.BaseDirectory);
+        var path = Path.Combine(repoRootPath, "DottoressaIorio.App", "bin",
+            output.Parent!.Name, output.Name, "DottoressaIorio.App.dll");
+        return File.Exists(path) ? path : throw new FileNotFoundException(
+            "Build the solution with the same configuration as the E2E tests.", path);
     }
 
     private static void AppendLine(StringBuilder builder, string? line)

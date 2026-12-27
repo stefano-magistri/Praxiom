@@ -4,7 +4,6 @@ using static Microsoft.Playwright.Assertions;
 namespace DottoressaIorio.E2E;
 
 [Collection(PlaywrightCollection.Name)]
-[Trait("Category", "E2E")]
 public sealed class AppearanceTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
     [Fact]

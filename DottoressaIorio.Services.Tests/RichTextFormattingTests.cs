@@ -1,5 +1,6 @@
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class RichTextFormattingTests
 {
     [Fact]

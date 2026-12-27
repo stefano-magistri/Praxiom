@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace DottoressaIorio.App.Tests;
 
+[Trait("Category", "Integration")]
 public class BackupTriggerConfigurationTests
 {
     private static readonly string RepoRoot = ResolveRepoRoot();

@@ -2,6 +2,7 @@ using DottoressaIorio.Shared.Components;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class PaginationBuilderTests
 {
     [Fact]

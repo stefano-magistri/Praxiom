@@ -1,6 +1,8 @@
 ﻿using DottoressaIorio.Data;
 using DottoressaIorio.Models;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using static DottoressaIorio.Data.ApplicationDbContext;
 
 namespace DottoressaIorio.Repositories;
 
@@ -18,6 +20,11 @@ public class PatientRepository : GenericRepository<Patient>
     public PatientRepository(ApplicationDbContext context) : base(context)
     {
         this.context = context;
+        if (context.Database.IsSqlite())
+        {
+            var connection = (SqliteConnection)context.Database.GetDbConnection();
+            connection.CreateFunction<string, string>(nameof(PatientNameLower), PatientNameLower, isDeterministic: true);
+        }
     }
 
     /// <summary>
@@ -31,7 +38,8 @@ public class PatientRepository : GenericRepository<Patient>
             .OrderByDescending(x => x.Therapies.Max(t => (DateTime?)t.CreatedDate).HasValue)
             .ThenByDescending(x => x.Therapies.Max(t => (DateTime?)t.CreatedDate))
             .ThenBy(x => x.LastName)
-            .ThenBy(x => x.FirstName);
+            .ThenBy(x => x.FirstName)
+            .ThenBy(x => x.PatientId);
     }
 
     /// <summary>
@@ -51,6 +59,18 @@ public class PatientRepository : GenericRepository<Patient>
     public async Task<IList<Patient>> SearchPatientsAsync(string searchTerm)
     {
         return await ApplySearch(BaseQuery(), searchTerm).ToListAsync();
+    }
+
+    public async Task<(IList<Patient> Patients, int TotalCount)> SearchPatientPageAsync(
+        string searchTerm, int offset, int pageSize)
+    {
+        var query = ApplySearch(BaseQuery(), searchTerm);
+        var total = await query.CountAsync();
+        if (offset >= total)
+            return (Array.Empty<Patient>(), total);
+
+        var page = await query.Skip(offset).Take(pageSize).ToListAsync();
+        return (page, total);
     }
 
     /// <summary>
@@ -75,9 +95,9 @@ public class PatientRepository : GenericRepository<Patient>
         var dateOfBirth = patient.DateOfBirth;
 
         return await context.Patients.AnyAsync(p =>
-            p.FirstName.ToLower() == normalizedFirstName &&
-            p.LastName.ToLower() == normalizedLastName &&
-            p.DateOfBirth == dateOfBirth);
+            p.DateOfBirth == dateOfBirth &&
+            PatientNameLower(p.FirstName) == normalizedFirstName &&
+            PatientNameLower(p.LastName) == normalizedLastName);
     }
 
     public Task<int> CountAsync()
@@ -87,7 +107,7 @@ public class PatientRepository : GenericRepository<Patient>
 
     private static string NormalizeSearchToken(string? value)
     {
-        return (value ?? string.Empty).Trim().ToLower();
+        return PatientNameLower((value ?? string.Empty).Trim());
     }
 
     private static IQueryable<Patient> ApplySearch(IQueryable<Patient> query, string? searchTerm)
@@ -100,9 +120,8 @@ public class PatientRepository : GenericRepository<Patient>
 
         var names = normalizedSearchTerm.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-        return names.Aggregate(query,
-            (current, name) => current.Where(p =>
-                p.FirstName.ToLower().Contains(name) || p.LastName.ToLower().Contains(name) ||
-                (p.FirstName.ToLower() + " " + p.LastName.ToLower()).Contains(normalizedSearchTerm)));
+        // Tokens contain no spaces, so none can match across the separator.
+        return names.Aggregate(query, (current, name) => current.Where(p =>
+            PatientNameLower(p.FirstName + " " + p.LastName).Contains(name)));
     }
 }

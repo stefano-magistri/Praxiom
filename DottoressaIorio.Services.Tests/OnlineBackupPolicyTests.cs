@@ -2,6 +2,7 @@ using DottoressaIorio.Services.Backup;
 
 namespace DottoressaIorio.Services.Tests;
 
+[Trait("Category", "Unit")]
 public class OnlineBackupPolicyTests
 {
     [Fact]

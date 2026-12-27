@@ -69,8 +69,9 @@ Restore, build, and test the full solution:
 
 ```powershell
 dotnet restore DottoressaIorio.slnx
-dotnet build DottoressaIorio.slnx
-dotnet test DottoressaIorio.slnx
+dotnet build DottoressaIorio.slnx --no-restore
+pwsh DottoressaIorio.E2E/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
+dotnet test DottoressaIorio.slnx --no-build
 ```
 
 Run the app locally:
@@ -189,29 +190,45 @@ C:\ProgramData\Praxiom\_db_backup
 
 ## Tests
 
-Main test commands:
+### Local workflow
+
+Use .NET 10 and run from the repository root. Restore after dependency changes and build after editing code. The commands below use the Debug output from [Local development](#local-development). Add `-c Release` to both build and test to use Release binaries. Unit tests can run without installing Chromium.
+
+| Selection | Cases | Dependencies |
+| --- | ---: | --- |
+| Unit | 181 | Isolated logic, configuration, test doubles and EF InMemory |
+| Integration | 107 | Files, hosted endpoints, SQLite, SQLCipher, migrations, backup, trial persistence, environment changes and Chromium PDFs |
+| E2E | 38 | Windows identity, temporary licence, local Blazor host and Chromium |
+| E2ESmoke | 5 | Subset of E2E covering navigation, patients, therapies, templates and PDF settings |
+| OS=Windows | 39 | All E2E cases plus the DPAPI LocalMachine round trip |
+
+Run the fast suite while editing. Use the integration and smoke selections before a broader regression run.
 
 ```powershell
-dotnet test DottoressaIorio.slnx
-dotnet test DottoressaIorio.slnx --configuration Release --no-build --filter "Category!=Integration"
+dotnet test DottoressaIorio.slnx --no-build --filter "Category=Unit"
+dotnet test DottoressaIorio.slnx --no-build --filter "Category=Integration"
+dotnet test DottoressaIorio.E2E --no-build --filter "Category=E2ESmoke"
+dotnet test DottoressaIorio.E2E --no-build --filter "Category=E2E"
+dotnet test DottoressaIorio.slnx --no-build --filter "OS=Windows"
+dotnet test DottoressaIorio.slnx --no-build
 ```
 
-Project-specific examples:
+The unfiltered Windows run covers all 326 cases. Smoke and Windows selections overlap the primary categories. The integration suite includes one Windows-only test. On Ubuntu 24.04 run the unit command and these portable integration steps. Linux checks rejection of unsupported DPAPI data. It excludes the successful Windows key round trip and all E2E tests that require Windows identity and registry access.
 
 ```powershell
-dotnet test DottoressaIorio.Repositories.Tests
-dotnet test DottoressaIorio.Services.Tests
-dotnet test DottoressaIorio.App.Tests
-dotnet test DottoressaIorio.E2E
+pwsh DottoressaIorio.E2E/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium --with-deps
+dotnet test DottoressaIorio.slnx --no-build --filter "Category=Integration&OS!=Windows"
 ```
 
-E2E tests:
+### CI and diagnostics
 
-- start the built app from its DLL output
-- generate a temporary signed local license
-- force `Authentication__UseNegotiate=false`
-- use a temporary database root
-- require Windows because machine identity and registry `MachineGuid` are part of the license flow
+CI checks the PR head for PRs targeting `main` or `release/**`, and checks the pushed commit on those branches. Each test runner restores and builds once with its own NuGet package cache. Ubuntu runs the fast tests before installing Chromium, then the 106 portable integration cases. Windows runs the complete suite in one invocation, including all smoke tests. The existing installer build runs independently. For a `v*.*.*` release tag, both test runners must pass on that tag's SHA before the versioned installer is built and published. The tag run skips the separate unversioned installer.
+
+The [CI test script](.github/scripts/Test-Suite.ps1) fails on nonzero exits, unexpected test totals, skips and category conflicts. When adding tests, update the inventory and verify filtered totals against the full suite. A green command with no matching tests is insufficient. To reproduce a job, build Release and run `pwsh .github/scripts/Test-Suite.ps1 -Suite Windows`, or run the `Unit` and `PortableIntegration` suites on Linux.
+
+Download `tests-<OS>-<SHA>` from the Actions run within seven days. It contains per-project TRX results and `timings.csv` under each suite, plus available [E2E failure evidence](DottoressaIorio.E2E/README.md#diagnostics). The job log contains failure details. Local CI script output goes to `artifacts/tests/<suite>`. For local raw TRX add `--logger trx --results-directory artifacts/local` to a test command. Keep those raw results private.
+
+Run tests against synthetic data only. Leave the shared E2E fixture serial and keep environment-mutating tests in the nonparallel process environment collection. For missing browser errors, use the Playwright script matching your build and ensure installation and test execution use the same `PLAYWRIGHT_BROWSERS_PATH`.
 
 ## Publish and installer overview
 

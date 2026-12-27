@@ -8,6 +8,7 @@ namespace DottoressaIorio.App.Repository.Tests.Repositories;
 /// <summary>
 ///     Contains unit tests for the <see cref="TherapyTemplateRepository" /> class.
 /// </summary>
+[Trait("Category", "Unit")]
 public class TherapyTemplateRepositoryTests : IDisposable, IAsyncDisposable
 {
     private readonly ApplicationDbContext _context;

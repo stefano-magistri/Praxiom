@@ -13,6 +13,8 @@ public sealed class OnlineBackupOptions
     public string OneDriveBackupRelativePath { get; init; } = Path.Combine("Praxiom", "_db_backup");
     public bool EnableOneDriveMirror { get; init; } = true;
     public string? PreferredWindowsUsername { get; set; }
+    internal Func<string> GetUserProfilePath { get; init; } =
+        static () => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public int RetentionCount { get; init; } = 30;
     public TimeSpan DebounceWindow { get; init; } = TimeSpan.FromMinutes(15);
     public TimeSpan StartupMinimumAge { get; init; } = TimeSpan.FromDays(1);

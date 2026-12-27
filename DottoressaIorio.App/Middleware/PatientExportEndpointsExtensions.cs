@@ -24,7 +24,7 @@ public static class PatientExportEndpointsExtensions
                 $"attachment; filename=\"{quotedFilename}\"; filename*=UTF-8''{Uri.EscapeDataString(filename)}";
 
             return Results.File(csvBytes, "text/csv; charset=utf-8");
-        });
+        }).RequireAuthorization("SpecificUserOnly");
 
         return app;
     }
