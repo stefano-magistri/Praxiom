@@ -35,15 +35,21 @@ try {
     if (!$before -or $before -ne (Get-CimInstance Win32_Service -Filter "Name='Praxiom.App'").ProcessId) {
         throw 'Preflight interrupted the service'
     }
+    $held = [IO.File]::Open("$root\app.db",'Open','Read','ReadWrite')
+    try {
+        try { & $restore -BackupPath "$dir\good.db"; throw 'Locked file replaced' }
+        catch { if ($_ -notmatch 'Previous state recovered') { throw } }
+    } finally { $held.Dispose() }
+    if ((Get-Service Praxiom.App).Status -ne 'Running') { throw 'Locked-file recovery failed' }
     # Fail exactly the first start after replacement. Recovery must start the real service.
-    $script:starts = 0
+    $attempts = @{ Count = 0 }
     function Start-Service($Name) {
-        if (++$script:starts -eq 1) { throw 'Injected startup failure' }
+        if (++$attempts.Count -eq 1) { throw 'Injected startup failure' }
         Microsoft.PowerShell.Management\Start-Service -Name $Name
     }
     try { & $restore -BackupPath "$dir\good.db"; throw 'Startup failure ignored' }
     catch { if ($_ -notmatch 'Previous state recovered.*Injected startup failure') { throw } }
-    if ($script:starts -ne 2 -or (Get-Service Praxiom.App).Status -ne 'Running') { throw 'Rollback failed' }
+    if ($attempts.Count -ne 2 -or (Get-Service Praxiom.App).Status -ne 'Running') { throw 'Rollback failed' }
     & $restore -BackupPath "$dir\good.db"
     Snapshot "$dir\restored.db"
     Write-Host 'Corruption, key mismatch, rollback, service restart and restore passed.'

@@ -59,9 +59,12 @@ function Copy-CheckedDatabase($Source, $Target) {
 }
 
 function Stop-DatabaseService {
+    $processId = (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'").ProcessId
+    $worker = if ($processId) { Get-Process -Id $processId -ErrorAction SilentlyContinue }
     $service.Refresh()
     if ($service.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force }
     $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(60))
+    if ($worker -and !$worker.WaitForExit(60000)) { throw 'Service process still active.' }
 }
 
 function Start-DatabaseService {
@@ -95,13 +98,16 @@ try {
         Stop-DatabaseService
         $original = Test-Path -LiteralPath $database -PathType Leaf
         if ($original) {
+            # SCM can report Stopped before SQLCipher releases its final handle.
+            [IO.File]::Open($database,'Open','ReadWrite','None').Dispose()
             Copy-CheckedDatabase $database $snapshot
             Write-Host "Validated pre-restore snapshot: $snapshot"
         }
-        $replacing = $true
+        if ($original -and (Test-Path -LiteralPath "$database-wal")) { $replacing = $true }
         Clear-Sidecars
         if ($original) { [IO.File]::Replace($candidate,$database,"$candidate.old") }
         else { [IO.File]::Move($candidate,$database) }
+        $replacing = $true
         if ($running) { Start-DatabaseService }
     } catch {
         $failure = $_
