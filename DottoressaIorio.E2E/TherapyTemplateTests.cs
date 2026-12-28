@@ -24,7 +24,11 @@ public sealed class TherapyTemplateTests(PlaywrightFixture fixture) : E2eTestBas
 
         await page.GetByTestId("create-therapy-template-page-link").ClickAsync();
         await FillBoundFieldAsync(page.Locator("#Title"), addedTitle);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Salva" }).ClickAsync();
+        var errors = page.Locator("#TemplateDescription-errors");
+        await Expect(errors).ToHaveTextAsync("La descrizione è richiesta.");
         await FillTemplateDescriptionAsync(page, addedDescription);
+        await Expect(errors).ToBeEmptyAsync();
         await SubmitTemplateFormAsync(page);
 
         await FilterTemplatesAsync(page, addedTitle);

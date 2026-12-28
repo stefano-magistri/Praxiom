@@ -1,22 +1,58 @@
 @using System.Linq.Expressions
+@implements IDisposable
 
 <div class="row g-3">
     <div class="col-12">
         <span class="form-label">@Label</span>
-        <MinimalRichTextEditor InputId="@InputId"
+        <MinimalRichTextEditor @ref="editor"
+                               ProtectUnsavedChanges="@ProtectUnsavedChanges"
+                               InputId="@InputId"
                                AriaLabel="@AriaLabel"
                                TestId="@TestId"
                                Value="@Value"
                                ValueChanged="@ValueChanged"/>
         <div id="@(InputId + "-help")" class="therapy-description-help">@HelpText</div>
-        @if (For is not null)
-        {
-            <div id="@(InputId + "-errors")" aria-live="polite"><ValidationMessage For="For"/></div>
-        }
+        <div id="@(InputId + "-errors")" aria-live="polite"><ValidationMessage For="For"/></div>
     </div>
 </div>
 
 @code {
+    [CascadingParameter] private EditContext EditContext { get; set; } = default!;
+    [Parameter] public bool ProtectUnsavedChanges { get; set; }
+    private MinimalRichTextEditor editor = default!;
+    private ValidationMessageStore messages = default!;
+    private FieldIdentifier field;
+    private string previousValue = string.Empty;
+
+    public ValueTask MarkSavedAsync() => editor.MarkSavedAsync();
+
+    protected override void OnInitialized()
+    {
+        field = FieldIdentifier.Create(For);
+        previousValue = Value;
+        messages = new ValidationMessageStore(EditContext);
+        EditContext.OnValidationRequested += ValidateDescription;
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Quill and the template picker both change the model outside Blazor's InputBase.
+        if (previousValue == Value) return;
+        previousValue = Value;
+        messages.Clear(field);
+        EditContext.NotifyFieldChanged(field);
+    }
+
+    private void ValidateDescription(object? sender, ValidationRequestedEventArgs args)
+    {
+        messages.Clear(field);
+        // Required handles empty strings. Stored editor HTML may contain tags but no text.
+        if (!string.IsNullOrWhiteSpace(Value) && string.IsNullOrWhiteSpace(StringExtensions.ToPlainText(Value)))
+            messages.Add(field, "La descrizione è richiesta.");
+    }
+
+    public void Dispose() => EditContext.OnValidationRequested -= ValidateDescription;
+
     private const string DefaultHelpText =
         "Formato supportato nel PDF: paragrafi, grassetto, corsivo, elenco puntato e numerato.";
 
@@ -32,7 +68,7 @@
 
     [Parameter] [EditorRequired] public EventCallback<string> ValueChanged { get; set; }
 
-    [Parameter] public Expression<Func<string?>>? For { get; set; }
+    [Parameter, EditorRequired] public Expression<Func<string?>> For { get; set; } = default!;
 
     [Parameter] public string HelpText { get; set; } = DefaultHelpText;
 }

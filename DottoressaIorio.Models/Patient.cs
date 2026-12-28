@@ -36,8 +36,7 @@ public class Patient : IDataHandler
     /// </summary>
     [Required(ErrorMessage = "La Data di Nascita é obbligatoria.")]
     [DataType(DataType.Date)]
-    [Range(typeof(DateTime), "1900-01-01", "2099-12-31",
-        ErrorMessage = "La data di nascita deve essere compresa tra il 1900/01/01 e il 2099/12/31.")]
+    [DateOfBirth]
     public DateTime? DateOfBirth { get; set; }
 
     /// <summary>

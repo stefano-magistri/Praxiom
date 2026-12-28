@@ -34,7 +34,9 @@
             </div>
         </div>
     </div>
-    <TherapyDescriptionField Label="Descrizione:"
+    <TherapyDescriptionField @ref="descriptionField"
+                             ProtectUnsavedChanges="true"
+                             Label="Descrizione:"
                              InputId="Description"
                              AriaLabel="Descrizione terapia"
                              TestId="therapy-description-editor"
@@ -82,6 +84,7 @@
     [SupplyParameterFromQuery(Name = "duplicateFrom")] public int? DuplicateFromTherapyId { get; set; }
 
     private Therapy model = new();
+    private TherapyDescriptionField descriptionField = default!;
     private EditContext editContext = default!;
     private IList<TherapyTemplate> templates = [];
     private string warningMessage = "";
@@ -103,6 +106,7 @@
     }
 
     private bool isSubmitting;
+    private bool saved;
     private int pendingTemplateId;
     private string pendingTemplateDescription = string.Empty;
     private TherapySubmitAction pendingSubmitAction = TherapySubmitAction.SaveAndClose;
@@ -156,7 +160,7 @@
 
     private async Task SubmitAsync(TherapySubmitAction action)
     {
-        if (isSubmitting)
+        if (isSubmitting || saved)
         {
             return;
         }
@@ -177,6 +181,9 @@
                 return;
             }
 
+            // A delayed second click must never insert another record while navigation is pending.
+            saved = true;
+            await descriptionField.MarkSavedAsync();
             if (action == TherapySubmitAction.SaveAndPrint)
             {
                 await OpenPrintAsync();

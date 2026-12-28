@@ -41,9 +41,11 @@ public sealed class SearchAndPaginationTests(PlaywrightFixture fixture) : E2eTes
 
         await FillLiveFieldAsync(page.Locator("#search"), $"{prefix}03");
         await Expect(page.GetByText($"{prefix}03")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("patients-page").Locator("[aria-live=polite]")).ToHaveTextAsync("1 paziente");
         await Expect(PageControls(page)).ToHaveCountAsync(0);
         await FillLiveFieldAsync(page.Locator("#search"), $"{prefix}missing");
         await Expect(page.GetByText("Nessun paziente trovato.")).ToBeVisibleAsync();
+        await Expect(page.GetByTestId("patients-page").Locator("[aria-live=polite]")).ToHaveTextAsync("0 pazienti");
         await Expect(page.GetByTestId("export-csv-link")).ToHaveCountAsync(0);
         await FillLiveFieldAsync(page.Locator("#search"), "");
         await Expect(rows).ToHaveCountAsync(10);

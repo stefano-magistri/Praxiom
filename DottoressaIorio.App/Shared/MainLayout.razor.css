@@ -6,6 +6,7 @@
 .workspace { min-width: 0; position: relative; }
 #menu { display: none; }
 .app-main { padding: 32px; max-width: 1450px; margin: auto; }
+.app-main:focus-visible { outline-offset: -4px; }
 .skip-link {
     position: fixed;
     top: 8px;

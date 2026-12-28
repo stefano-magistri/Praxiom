@@ -104,6 +104,8 @@ if not exist "%licenseValidatorExe%" (
         set "secretHelperExe=%scriptDir%tmp\LicenseValidator\DottoressaIorio.LicenseGenerator.exe"
     )
 )
+rem A trial install must always recover the locally preserved database.
+if not defined licenseFile set "skipAutoDbRestore=0"
 echo %appUrl% | findstr /I "://">nul
 if errorlevel 1 set "appUrl=http://%appUrl%"
 >> "%logFile%" echo [%date% %time%] Parsed arguments. interactive=%interactive% appUrl=%appUrl% skipAutoDbRestore=%skipAutoDbRestore% licenseFile=%licenseFile%

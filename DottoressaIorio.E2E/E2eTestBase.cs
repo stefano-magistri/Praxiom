@@ -282,7 +282,8 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         return await popupTask;
     }
 
-    protected static async Task<string> PrintAndReadTherapyPdfAsync(IPage page)
+    protected static async Task<string> PrintAndReadTherapyPdfAsync(
+        IPage page, string? filenamePrefix = null, int minimumPages = 1)
     {
         // Chromium's PDF viewer can discard the navigation body before BodyAsync runs.
         // Capture the real server response and forward that same response to the popup.
@@ -296,6 +297,13 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
                 await route.FulfillAsync(new() { Response = response });
                 Assert.Equal(200, response.Status);
                 Assert.Equal("application/pdf", response.Headers["content-type"].Split(';')[0].Trim(), ignoreCase: true);
+                var header = response.Headers["content-disposition"];
+                Assert.All(header, c => Assert.InRange(c, ' ', '~'));
+                var disposition = System.Net.Http.Headers.ContentDispositionHeaderValue.Parse(header);
+                Assert.Equal("inline", disposition.DispositionType);
+                Assert.EndsWith(".pdf", disposition.FileName?.Trim('"'));
+                Assert.EndsWith(".pdf", disposition.FileNameStar);
+                if (filenamePrefix != null) Assert.StartsWith(filenamePrefix, disposition.FileNameStar);
                 pdf.TrySetResult(await response.BodyAsync());
             }
             catch (Exception ex)
@@ -310,7 +318,7 @@ public abstract class E2eTestBase(PlaywrightFixture fixture)
         {
             popup = await ClickPrintExpectPopupAsync(page);
             using var document = PdfDocument.Open(await pdf.Task.WaitAsync(TimeSpan.FromSeconds(30)));
-            Assert.True(document.NumberOfPages > 0);
+            Assert.True(document.NumberOfPages >= minimumPages);
             return string.Join("\n", document.GetPages().Select(p => p.Text))
                 .Normalize(System.Text.NormalizationForm.FormKC);
         }

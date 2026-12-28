@@ -1,6 +1,11 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JsRuntime
 
+@if (ProtectUnsavedChanges)
+{
+    <NavigationLock OnBeforeInternalNavigation="ConfirmNavigationAsync"/>
+}
+
 <div class="minimal-rich-text-editor" data-html-editor-input-id="@InputId">
     <div id="@ToolbarId" class="minimal-rich-text-toolbar" role="toolbar" aria-label="Formattazione testo">
         <button type="button" class="ql-bold" aria-label="Grassetto"></button>
@@ -21,6 +26,7 @@
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
     [Parameter] public string? TestId { get; set; }
+    [Parameter] public bool ProtectUnsavedChanges { get; set; }
 
     private readonly string EditorId = $"editor_{Guid.NewGuid():N}";
     private readonly string ToolbarId = $"toolbar_{Guid.NewGuid():N}";
@@ -38,9 +44,17 @@
 
         _reference = DotNetObjectReference.Create(this);
         _lastSyncedValue = Value ?? string.Empty;
-        await JsRuntime.InvokeVoidAsync("dottoressaRichText.init", EditorId, ToolbarId, _reference, _lastSyncedValue);
+        await JsRuntime.InvokeVoidAsync("dottoressaRichText.init", EditorId, ToolbarId, _reference, _lastSyncedValue, ProtectUnsavedChanges);
         _initialized = true;
     }
+
+    private async Task ConfirmNavigationAsync(LocationChangingContext context)
+    {
+        if (!await JsRuntime.InvokeAsync<bool>("dottoressaRichText.confirmNavigation", EditorId))
+            context.PreventNavigation();
+    }
+
+    public ValueTask MarkSavedAsync() => JsRuntime.InvokeVoidAsync("dottoressaRichText.markSaved", EditorId);
 
     protected override async Task OnParametersSetAsync()
     {

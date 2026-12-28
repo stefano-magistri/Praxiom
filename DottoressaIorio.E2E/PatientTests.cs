@@ -6,6 +6,13 @@ namespace DottoressaIorio.E2E;
 [Collection(PlaywrightCollection.Name)]
 public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixture)
 {
+    private static async Task AssertFutureBirthDateRejectedAsync(IPage page)
+    {
+        await FillBoundFieldAsync(page.Locator("#DateOfBirth"), "2099-01-01");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Salva" }).ClickAsync();
+        await Expect(page.Locator("#DateOfBirth-errors")).ToHaveTextAsync("La data di nascita non può essere futura.");
+    }
+
     [Fact]
     [Trait("Category", "E2ESmoke")]
     public async Task AggiungiPaziente_ShouldCreateAndEditPatient()
@@ -52,6 +59,7 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
 
         await FillBoundFieldAsync(page.Locator("#FirstName"), firstName);
         await FillBoundFieldAsync(page.Locator("#LastName"), lastName);
+        await AssertFutureBirthDateRejectedAsync(page);
         await FillBoundFieldAsync(page.Locator("#DateOfBirth"), dateOfBirth);
         await FillBoundFieldAsync(page.Locator("#Email"), email);
         await SubmitCreatePatientFormAsync(page);
@@ -62,6 +70,8 @@ public sealed class PatientTests(PlaywrightFixture fixture) : E2eTestBase(fixtur
 
         var editFieldOrder = await GetPatientFieldOrderAsync(page);
         Assert.Equal(createFieldOrder, editFieldOrder);
+        await AssertFutureBirthDateRejectedAsync(page);
+        await FillBoundFieldAsync(page.Locator("#DateOfBirth"), dateOfBirth);
 
         await page.Locator("#Title").SelectOptionAsync(new SelectOptionValue { Label = "Dottoressa" });
         await FillBoundFieldAsync(page.Locator("#PlaceOfBirth"), placeOfBirth);

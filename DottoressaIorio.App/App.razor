@@ -1,4 +1,5 @@
 @inject IWebHostEnvironment HostEnvironment
+@inject Microsoft.AspNetCore.Mvc.ViewFeatures.IFileVersionProvider FileVersions
 
 <!DOCTYPE html>
 <html lang="it">
@@ -31,8 +32,8 @@
         <a href="" class="reload">Ricarica</a>
         <a class="dismiss">X</a>
     </div>
-    <script src="_framework/blazor.web.js"></script>
     <script src="lib/quill/quill.min.js"></script>
-    <script src="js/site.js"></script>
+    <script src="@FileVersions.AddFileVersionToPath(PathString.Empty, "js/site.js")"></script>
+    <script src="_framework/blazor.web.js"></script>
 </body>
 </html>

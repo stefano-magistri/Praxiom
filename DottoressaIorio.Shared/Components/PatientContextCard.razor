@@ -196,7 +196,7 @@
             age--;
         }
 
-        return $"{age} anni";
+        return age == 1 ? "1 anno" : $"{age} anni";
     }
 
     private static string BuildCompactSummary(Patient patient)

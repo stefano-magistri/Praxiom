@@ -19,7 +19,9 @@
     {
         <div class="alert alert-success" role="status">@successMessage</div>
     }
-    <TherapyDescriptionField Label="Descrizione:"
+    <TherapyDescriptionField @ref="descriptionField"
+                             ProtectUnsavedChanges="true"
+                             Label="Descrizione:"
                              InputId="Description"
                              AriaLabel="Descrizione terapia"
                              TestId="therapy-description-editor"
@@ -55,6 +57,7 @@
 
     private Patient? patient;
     private Therapy model = new();
+    private TherapyDescriptionField descriptionField = default!;
     private EditContext editContext = default!;
     private string warningMessage = "";
     private string successMessage = "";
@@ -73,7 +76,7 @@
 
         successMessage = PrintStatus switch
         {
-            "created" => "Terapia salvata e PDF aperto in una nuova scheda. Ora puoi continuare da questa schermata di modifica.",
+            "created" => PrintRequestMessage,
             _ => string.Empty
         };
     }
@@ -123,10 +126,11 @@
                 return;
             }
 
+            await descriptionField.MarkSavedAsync();
             if (action == TherapySubmitAction.SaveAndPrint)
             {
                 await OpenPrintAsync();
-                successMessage = "PDF aperto in una nuova scheda. La terapia resta modificabile in questa pagina.";
+                successMessage = PrintRequestMessage;
                 return;
             }
 
@@ -158,6 +162,9 @@
     {
         return PatientNameFormatter.FormatFullName(firstName, lastName);
     }
+
+    private const string PrintRequestMessage =
+        "Terapia salvata. Se il PDF non si apre in una nuova scheda, riprova con Stampa.";
 
     private async Task OpenPrintAsync()
     {

@@ -12,6 +12,19 @@ if (-not $isAdmin) {
     throw "This script must run in an elevated PowerShell session (Run as Administrator)."
 }
 
+# Explicit restores can also be launched manually. Validate before touching data or the service.
+$licensePath = Join-Path $AppRoot "license.dat"
+$validator = Join-Path $AppRoot "_setup\setup-helper.exe"
+if (-not (Test-Path -LiteralPath $licensePath -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $validator -PathType Leaf)) {
+    throw "Database restore requires an installed licence and the Praxiom setup helper."
+}
+$allowedUsername = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+& $validator validate --license-file $licensePath --allowed-username $allowedUsername | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "Database restore requires a valid Praxiom licence for this machine and Windows user."
+}
+
 $expandedBackupPath = [Environment]::ExpandEnvironmentVariables($BackupPath)
 if (-not (Test-Path -Path $expandedBackupPath -PathType Leaf)) {
     throw "Backup file not found: $BackupPath"
