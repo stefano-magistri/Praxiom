@@ -19,6 +19,14 @@ function Check-Database($path) {
     if ($LASTEXITCODE -ne 0) { throw 'Database incompatible' }
 }
 
+function Stop-InstalledService {
+    $processId = (Get-CimInstance Win32_Service -Filter "Name='$service'").ProcessId
+    $worker = if ($processId) { Get-Process -Id $processId -ErrorAction SilentlyContinue }
+    Stop-Service $service -Force
+    (Get-Service $service).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60))
+    if ($worker -and !$worker.WaitForExit(60000)) { throw 'Service process still active.' }
+}
+
 function Wait-Ready {
     $limit = [DateTime]::UtcNow.AddSeconds(60)
     do {
@@ -51,8 +59,7 @@ try {
     $old = Get-Service $service -ErrorAction SilentlyContinue
     if ($old -and $old.Status -ne 'Stopped') {
         $stopped = $true
-        Stop-Service $service
-        $old.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60))
+        Stop-InstalledService
     }
 
     # Never overlay stale backup sidecars on a live database, or replace a good
@@ -120,7 +127,7 @@ try {
     Write-Output $message
     try {
         if ($changed.Count) {
-            if (Get-Service $service -ErrorAction SilentlyContinue) { Stop-Service $service -Force }
+            if (Get-Service $service -ErrorAction SilentlyContinue) { Stop-InstalledService }
             if ($created) {
                 & sc.exe delete $service
                 if ($LASTEXITCODE -ne 0) { throw 'Service cleanup failed' }
