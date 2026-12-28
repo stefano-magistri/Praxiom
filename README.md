@@ -1,4 +1,4 @@
-# Praxiom Medical Management System
+# <img src="Praxiom.App/wwwroot/praxiom-mark.png" width="36" height="36" alt=""> Praxiom Medical Management System
 
 [Interactive demo](https://stefano-magistri.github.io/Praxiom/) · [Guida rapida in italiano](docs/README.md) · [Praxiom on the developer portfolio](https://stefano-magistri.github.io/#praxiom)
 

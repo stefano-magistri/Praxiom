@@ -1,4 +1,4 @@
-# Praxiom V2 · Guida rapida
+# <img src="../Praxiom.App/wwwroot/praxiom-mark.png" width="36" height="36" alt=""> Praxiom V2 · Guida rapida
 
 [Prova la demo interattiva](https://stefano-magistri.github.io/Praxiom/) con dati di fantasia. Non inserire dati clinici reali. La demo si apre sulle **Terapie precompilate** e simula la stampa con **Anteprima stampa**. Nell’app installata la pagina iniziale è **Pazienti** e **Stampa** genera un PDF.
 
