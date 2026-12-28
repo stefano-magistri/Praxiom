@@ -25,14 +25,14 @@ OutputBaseFilename=PraxiomSetup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-SetupIconFile=..\DottoressaIorio.App\wwwroot\favicon.ico
-UninstallDisplayIcon={app}\DottoressaIorio.App.exe
+SetupIconFile=..\Praxiom.App\wwwroot\favicon.ico
+UninstallDisplayIcon={app}\Praxiom.App.exe
 
 [Languages]
 Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 
 [Files]
-Source: "..\DottoressaIorio.App\wwwroot\favicon.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\Praxiom.App\wwwroot\favicon.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "tmp\Service.7z"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "7z.exe"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "7z.dll"; DestDir: "{app}\_setup"; Flags: ignoreversion
@@ -40,8 +40,8 @@ Source: "install.bat"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "uninstall.bat"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "backup_script.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "restore_script.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
-Source: "tmp\LicenseValidator\DottoressaIorio.LicenseGenerator.exe"; DestDir: "{app}\_setup"; DestName: "setup-helper.exe"; Flags: ignoreversion
-Source: "tmp\LicenseValidator\DottoressaIorio.LicenseGenerator.exe"; Flags: dontcopy
+Source: "tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"; DestDir: "{app}\_setup"; DestName: "setup-helper.exe"; Flags: ignoreversion
+Source: "tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"; Flags: dontcopy
 
 [Run]
 Filename: "{app}\_setup\install.bat"; Parameters: "{code:GetInstallParams}"; Flags: runhidden waituntilterminated; StatusMsg: "Configurazione del servizio Windows in corso..."; BeforeInstall: BeginServiceConfiguration
@@ -51,7 +51,7 @@ Filename: "{code:GetConfiguredUrl}"; Description: "Apri l'applicazione al termin
 Filename: "{app}\_setup\uninstall.bat"; Parameters: "{code:GetUninstallParams}"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "DottoressaIorioAppUninstall"
 
 [Icons]
-Name: "{group}\Praxiom App"; Filename: "{app}\DottoressaIorio.App.exe"
+Name: "{group}\Praxiom App"; Filename: "{app}\Praxiom.App.exe"
 Name: "{group}\Praxiom Web"; Filename: "{code:GetConfiguredUrl}"; IconFilename: "{app}\favicon.ico"
 Name: "{autodesktop}\Praxiom Web"; Filename: "{code:GetConfiguredUrl}"; IconFilename: "{app}\favicon.ico"
 
@@ -475,8 +475,8 @@ begin
   try
     LicenseProgressPage.Show;
     LicenseProgressPage.Animate;
-    ExtractTemporaryFile('DottoressaIorio.LicenseGenerator.exe');
-    ValidatorExe := ExpandConstant('{tmp}\DottoressaIorio.LicenseGenerator.exe');
+    ExtractTemporaryFile('Praxiom.LicenseGenerator.exe');
+    ValidatorExe := ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe');
     Parameters :=
       'validate --license-file ' + AddQuotes(Trim(LicensePage.Values[0])) +
       ' --allowed-username ' + AddQuotes(GetAllowedUsername(''));

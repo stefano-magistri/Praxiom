@@ -9,17 +9,17 @@ if not "%~2"=="" (
 
 set "scriptDir=%~dp0"
 for %%I in ("%scriptDir%..") do set "repoDir=%%~fI"
-set "publishScript=%repoDir%\DottoressaIorio.App\publish.bat"
-set "licenseToolProject=%repoDir%\DottoressaIorio.LicenseGenerator\DottoressaIorio.LicenseGenerator.csproj"
+set "publishScript=%repoDir%\Praxiom.App\publish.bat"
+set "licenseToolProject=%repoDir%\Praxiom.LicenseGenerator\Praxiom.LicenseGenerator.csproj"
 set "issFile=%scriptDir%PraxiomInstaller.iss"
 set "outputFile=%scriptDir%Output\PraxiomSetup.exe"
 set "tmpDir=%scriptDir%tmp"
 set "tmpArchive=%tmpDir%\Service.7z"
 set "validatorDir=%tmpDir%\LicenseValidator"
-set "validatorExe=%validatorDir%\DottoressaIorio.LicenseGenerator.exe"
+set "validatorExe=%validatorDir%\Praxiom.LicenseGenerator.exe"
 set "versionFile=%tmpDir%\Service.version"
 set "encryptionKey=%PRAXIOM_ENCRYPTION_KEY%"
-set "developmentConfig=%repoDir%\DottoressaIorio.App\appsettings.Development.json"
+set "developmentConfig=%repoDir%\Praxiom.App\appsettings.Development.json"
 
 if not exist "%publishScript%" (
     echo Missing publish script: "%publishScript%"

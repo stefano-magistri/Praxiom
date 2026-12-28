@@ -6,7 +6,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Development"
@@ -17,7 +17,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Staging"
@@ -28,7 +28,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Production"
@@ -39,7 +39,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Azure",
@@ -51,7 +51,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "env": {
         "ASPNETCORE_ENVIRONMENT": "Azure",
@@ -67,7 +67,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "args": [
         "--trial-active"
@@ -81,7 +81,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "args": [
         "--trial-active"
@@ -96,7 +96,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "args": [
         "--trial-expired"
@@ -110,7 +110,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "args": [
         "--trial-expired"
@@ -125,7 +125,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "args": [
         "--demo"
@@ -139,7 +139,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
-      "program": "${workspaceFolder}/DottoressaIorio.App/bin/Debug/net10.0/DottoressaIorio.App.dll",
+      "program": "${workspaceFolder}/Praxiom.App/bin/Debug/net10.0/Praxiom.App.dll",
       "cwd": "${workspaceFolder}",
       "args": [
         "--online-backup"

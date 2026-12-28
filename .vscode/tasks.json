@@ -7,7 +7,7 @@
       "command": "dotnet",
       "args": [
         "restore",
-        "DottoressaIorio.slnx"
+        "Praxiom.slnx"
       ],
       "group": "build",
       "problemMatcher": "$msCompile"
@@ -18,7 +18,7 @@
       "command": "dotnet",
       "args": [
         "build",
-        "DottoressaIorio.slnx"
+        "Praxiom.slnx"
       ],
       "group": "build",
       "problemMatcher": "$msCompile",
@@ -49,7 +49,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "DottoressaIorio.slnx"
+        "Praxiom.slnx"
       ],
       "group": "test",
       "problemMatcher": "$msCompile",
@@ -61,7 +61,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "DottoressaIorio.slnx",
+        "Praxiom.slnx",
         "--filter",
         "Category!=Integration&Category!=E2E&Category!=E2ESmoke"
       ],
@@ -75,7 +75,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "DottoressaIorio.slnx",
+        "Praxiom.slnx",
         "--filter",
         "Category=Integration"
       ],
@@ -89,7 +89,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "DottoressaIorio.E2E",
+        "Praxiom.E2E",
         "--filter",
         "Category=E2E"
       ],
@@ -103,7 +103,7 @@
       "command": "dotnet",
       "args": [
         "test",
-        "DottoressaIorio.slnx",
+        "Praxiom.slnx",
         "--configuration",
         "Release",
         "--no-build",
@@ -130,7 +130,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App"
+        "Praxiom.App"
       ],
       "options": {
         "env": {
@@ -146,7 +146,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App"
+        "Praxiom.App"
       ],
       "options": {
         "env": {
@@ -162,7 +162,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App"
+        "Praxiom.App"
       ],
       "options": {
         "env": {
@@ -178,7 +178,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App"
+        "Praxiom.App"
       ],
       "options": {
         "env": {
@@ -195,7 +195,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App"
+        "Praxiom.App"
       ],
       "options": {
         "env": {
@@ -216,7 +216,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App",
+        "Praxiom.App",
         "--",
         "--trial-active"
       ],
@@ -234,7 +234,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App",
+        "Praxiom.App",
         "--",
         "--trial-active"
       ],
@@ -253,7 +253,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App",
+        "Praxiom.App",
         "--",
         "--trial-expired"
       ],
@@ -271,7 +271,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App",
+        "Praxiom.App",
         "--",
         "--trial-expired"
       ],
@@ -290,7 +290,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App",
+        "Praxiom.App",
         "--",
         "--demo"
       ],
@@ -308,7 +308,7 @@
       "args": [
         "run",
         "--project",
-        "DottoressaIorio.App",
+        "Praxiom.App",
         "--",
         "--online-backup"
       ],

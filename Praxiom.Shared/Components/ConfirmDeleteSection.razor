@@ -1,0 +1,16 @@
+@using Praxiom.Shared.Buttons
+
+<section class="card confirmation">
+    <p>@ConfirmationText</p>
+
+    <CancelButton Url="@CancelUrl"/>
+    <RemoveButton OnClick="@OnConfirm"/>
+</section>
+
+@code {
+    [Parameter] [EditorRequired] public string ConfirmationText { get; set; } = string.Empty;
+
+    [Parameter] [EditorRequired] public string CancelUrl { get; set; } = string.Empty;
+
+    [Parameter] [EditorRequired] public EventCallback OnConfirm { get; set; }
+}

@@ -17,7 +17,7 @@ The `Setup` folder contains the publish, installer, uninstall, backup, and resto
 
 - Installer writes the encryption key through the bundled helper into the installed secret file.
 - Installer can validate `license.dat` before copying it.
-- Installer recreates the Windows service and schedules `DottoressaIorio.App.exe --online-backup`.
+- Installer recreates the Windows service and schedules `Praxiom.App.exe --online-backup`.
 - Explicit restore requires a validated licence and a selected backup. Both copies of `restore_script.ps1` check the installed licence against the current machine and Windows user before touching the service or database.
 - Automatic preservation of the local database remains enabled for trial and licensed installations unless a licensed user explicitly requests replacement.
 - Uninstall preserves the local backup folder and also attempts an extra OneDrive copy when available.

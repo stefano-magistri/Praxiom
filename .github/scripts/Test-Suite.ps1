@@ -5,9 +5,9 @@ param(
     [string]$Suite
 )
 $ErrorActionPreference = 'Stop'
-$expected = @{ Unit = 187; PortableIntegration = 106; Windows = 336 }
+$expected = @{ Unit = 188; PortableIntegration = 107; Windows = 338 }
 $filters = @{ Unit = 'Category=Unit'; PortableIntegration = 'Category=Integration&OS!=Windows' }
-$solution = @('test', 'DottoressaIorio.slnx', '-c', 'Release', '--no-build')
+$solution = @('test', 'Praxiom.slnx', '-c', 'Release', '--no-build')
 $work = [IO.Directory]::CreateTempSubdirectory('praxiom-results-')
 $output = New-Item -ItemType Directory -Force -Path "artifacts/tests/$Suite"
 $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -48,7 +48,7 @@ try {
     }
     if ($Suite -eq 'Windows' -and (Test-Path -LiteralPath $env:E2E_DIAGNOSTICS)) {
         foreach ($case in $failed) {
-            if ($case.testName -match '^DottoressaIorio\.E2E\.\w+\.(\w+)') {
+            if ($case.testName -match '^Praxiom\.E2E\.\w+\.(\w+)') {
                 $method = $Matches[1]
                 Get-ChildItem -LiteralPath $env:E2E_DIAGNOSTICS -File |
                     Where-Object Name -Match "^$method-[0-9a-f]{32}\.(png|trace\.txt)$" |
@@ -75,7 +75,7 @@ if ($Suite -eq 'Windows') {
     }
     foreach ($check in $checks.GetEnumerator()) {
         $listed = dotnet @solution --list-tests --filter $check.Key
-        $count = @($listed -match '^\s+DottoressaIorio\.').Count
+        $count = @($listed -match '^\s+Praxiom\.').Count
         Write-Host "$($check.Key) selected $count"
         if ($LASTEXITCODE -or $count -ne $check.Value) {
             throw "Test category mismatch. Expected $($check.Value), found $count."
