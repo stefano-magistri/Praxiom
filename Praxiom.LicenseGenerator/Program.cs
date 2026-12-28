@@ -4,6 +4,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
 
+if (args is ["check-db", var database, var secretFile])
+    return DatabaseCheck.Run(database, secretFile);
+
 var command = LicenseToolCommand.Parse(args);
 if (command is null)
 {

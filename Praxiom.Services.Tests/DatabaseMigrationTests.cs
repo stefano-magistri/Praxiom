@@ -29,6 +29,51 @@ public sealed class DatabaseMigrationTests : IDisposable
     }
 
     [Fact]
+    public void RestorePreflight_CheckpointsEncryptedV090AndRejectsWrongKeyOrDamage()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        var copy = Path.Combine(root.FullName, "snapshot.db");
+        WithDatabase(db =>
+        {
+            db.GetService<IMigrator>().Migrate(BeforeUniqueTitles);
+            db.Database.OpenConnection();
+            db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;");
+            db.Database.ExecuteSqlRaw("""
+                INSERT INTO Patients (PatientId, FirstName, LastName, DateOfBirth, CreatedDate, Deleted)
+                VALUES (17, 'Test', 'Legacy', '1980-02-03', '2024-01-01', 0)
+                """);
+            var source = Path.Combine(root.FullName, "app.db");
+            File.Copy(source, copy);
+            File.Copy(source + "-wal", copy + "-wal");
+        }, key);
+
+        Assert.Equal(0, DatabaseCheck.Verify(copy, key));
+        var standalone = Path.Combine(root.FullName, "offline.db");
+        File.Copy(copy, standalone);
+        Assert.NotEqual(0, DatabaseCheck.Verify(standalone, "incorrect"));
+        using var factory = new SqlLiteDbEncryptionService(key, root.FullName);
+        using (var connection = factory.CreateConnectionForPath(standalone))
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT LastName FROM Patients WHERE PatientId=17";
+            Assert.Equal("Legacy", command.ExecuteScalar());
+        }
+        using (var file = File.OpenWrite(standalone)) file.SetLength(1024);
+        Assert.NotEqual(0, DatabaseCheck.Verify(standalone, key));
+    }
+
+    [Fact]
+    public void RestorePreflight_RejectsAnUnknownMigrationEvenOnAnIntactDatabase()
+    {
+        WithDatabase(db => db.Database.Migrate());
+        var path = Path.Combine(root.FullName, "app_unencrypted.db");
+        Assert.Equal(0, DatabaseCheck.Verify(path, null));
+        WithDatabase(db => db.Database.ExecuteSqlRaw(
+            "INSERT INTO __EFMigrationsHistory VALUES ('20990101000000_Unknown', '99.0')"));
+        Assert.Equal(24, DatabaseCheck.Verify(path, null));
+    }
+
+    [Fact]
     public void MigrationChain_PreservesReleasedIdentifiersInOrder()
     {
         string[] released =

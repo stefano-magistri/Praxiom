@@ -2,6 +2,7 @@
 setlocal EnableExtensions EnableDelayedExpansion
 
 set "interactive=1"
+set "scriptDir=%~dp0"
 
 :parseArgs
 if "%~1"=="" goto argsDone
@@ -109,25 +110,26 @@ set "dbName=%~1"
 if exist "%destinationFolder%\%dbName%" (
     copy /Y "%destinationFolder%\%dbName%" "%destinationFolder%\%dbBackupFolder%\%dbName%" >nul
     if errorlevel 1 exit /b 1
-    if /I "%dbName%"=="app.db" call :copyBackupToOneDrive "%destinationFolder%\%dbBackupFolder%\%dbName%" "app_backup"
-    if /I "%dbName%"=="app_unencrypted.db" call :copyBackupToOneDrive "%destinationFolder%\%dbBackupFolder%\%dbName%" "app_unencrypted_backup"
+    if exist "%destinationFolder%\%dbName%-journal" exit /b 1
+    for %%S in (-shm -wal) do (
+        if exist "%dbBackupFolder%\%dbName%%%S" del /q "%dbBackupFolder%\%dbName%%%S"
+        if exist "%dbBackupFolder%\%dbName%%%S" exit /b 1
+    )
+    if exist "%dbName%-wal" (
+        copy /Y "%dbName%-wal" "%dbBackupFolder%\%dbName%-wal" >nul
+        if errorlevel 1 exit /b 1
+    )
+    "%scriptDir%setup-helper.exe" check-db "%destinationFolder%\%dbBackupFolder%\%dbName%" "%~2"
+    if not "!errorlevel!"=="0" exit /b 1
+    call :copyBackupToOneDrive "%destinationFolder%\%dbBackupFolder%\%dbName%" "%~3"
 )
 exit /b 0
 
 :backupDatabaseFiles
-call :backupDbFile "app.db"
+call :backupDbFile "app.db" "%destinationFolder%\secrets\encryption-key.json" "app_backup"
 if errorlevel 1 exit /b 1
-call :backupDbFile "app.db-shm"
-if errorlevel 1 exit /b 1
-call :backupDbFile "app.db-wal"
-if errorlevel 1 exit /b 1
-call :backupDbFile "app_unencrypted.db"
-if errorlevel 1 exit /b 1
-call :backupDbFile "app_unencrypted.db-shm"
-if errorlevel 1 exit /b 1
-call :backupDbFile "app_unencrypted.db-wal"
-if errorlevel 1 exit /b 1
-exit /b 0
+call :backupDbFile "app_unencrypted.db" "-" "app_unencrypted_backup"
+exit /b %errorlevel%
 
 :copyBackupToOneDrive
 setlocal

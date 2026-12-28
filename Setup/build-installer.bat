@@ -60,7 +60,7 @@ if errorlevel 1 (
 )
 
 if exist "%validatorDir%" rmdir /s /q "%validatorDir%"
-dotnet publish "%licenseToolProject%" -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true -o "%validatorDir%"
+dotnet publish "%licenseToolProject%" -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o "%validatorDir%"
 if errorlevel 1 (
     echo License validator publish failed. Installer was not created.
     exit /b 1
