@@ -59,10 +59,10 @@ jobs:
           key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', '**/NuGet.Config', 'global.json') }}
 
       - name: Restore and audit NuGet dependencies
-        run: dotnet restore DottoressaIorio.slnx
+        run: dotnet restore Praxiom.slnx
 
       - name: Build
-        run: dotnet build DottoressaIorio.slnx -c Release --no-restore
+        run: dotnet build Praxiom.slnx -c Release --no-restore
 
       - name: Fast unit tests
         if: runner.os == 'Linux'
@@ -72,7 +72,7 @@ jobs:
         run: |
           $options = @('install', '--only-shell', 'chromium')
           if ($IsLinux) { $options += '--with-deps' }
-          & ./DottoressaIorio.E2E/bin/Release/net10.0/playwright.ps1 @options
+          & ./Praxiom.E2E/bin/Release/net10.0/playwright.ps1 @options
 
       - name: Portable integration tests
         if: runner.os == 'Linux'

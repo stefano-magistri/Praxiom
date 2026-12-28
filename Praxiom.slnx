@@ -1,0 +1,19 @@
+<Solution>
+  <Project Path="Praxiom.App/Praxiom.App.csproj" />
+  <Folder Name="/src/">
+    <Project Path="Praxiom.Data/Praxiom.Data.csproj" />
+    <Project Path="Praxiom.LicenseGenerator/Praxiom.LicenseGenerator.csproj" />
+    <Project Path="Praxiom.Models/Praxiom.Models.csproj" />
+    <Project Path="Praxiom.Repositories/Praxiom.Repositories.csproj" />
+    <Project Path="Praxiom.Services/Praxiom.Services.csproj" />
+    <Project Path="Praxiom.Shared/Praxiom.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/unit/">
+    <Project Path="Praxiom.App.Tests/Praxiom.App.Tests.csproj" />
+    <Project Path="Praxiom.Repositories.Tests/Praxiom.Repositories.Tests.csproj" />
+    <Project Path="Praxiom.Services.Tests/Praxiom.Services.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/e2e/">
+    <Project Path="Praxiom.E2E/Praxiom.E2E.csproj" />
+  </Folder>
+</Solution>

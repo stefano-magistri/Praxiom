@@ -1,6 +1,6 @@
 # WYSIWYG prototype decision
 
-- The trial began with the patient therapy description. The [shared editor](../DottoressaIorio.App/Shared/MinimalRichTextEditor.razor) now handles descriptions for both patient therapies and reusable templates.
+- The trial began with the patient therapy description. The [shared editor](../Praxiom.App/Shared/MinimalRichTextEditor.razor) now handles descriptions for both patient therapies and reusable templates.
 - Chosen editor: Quill 2 via a direct JSInterop wrapper and locally hosted assets.
 - Why: free, small enough for the original trial, semantic HTML output via `getSemanticHTML()`, and less lock-in than adding a Blazor wrapper package for a single prototype.
 - Compared options:

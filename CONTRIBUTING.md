@@ -1,6 +1,6 @@
 # Contributing Guide
 
-This document defines the maintenance and contribution workflow for `DottoressaIorio`.
+This document defines the maintenance and contribution workflow for `Praxiom`.
 
 For project purpose, architecture, and feature overview, start from [README.md](README.md).
 
@@ -64,9 +64,9 @@ Document impact in the PR summary even when the answer is "no impact".
 Run these at minimum before opening a PR:
 
 ```bash
-dotnet restore DottoressaIorio.slnx
-dotnet build DottoressaIorio.slnx --configuration Release
-dotnet test DottoressaIorio.slnx --configuration Release
+dotnet restore Praxiom.slnx
+dotnet build Praxiom.slnx --configuration Release
+dotnet test Praxiom.slnx --configuration Release
 ```
 
 If your change affects installer, packaging, or deployment scripts, also validate:

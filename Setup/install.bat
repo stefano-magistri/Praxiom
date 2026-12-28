@@ -12,7 +12,7 @@ set "logFile=%~dp0install.log"
 set "statusFile=%~dp0install.status"
 set "licenseValidatorExe=%scriptDir%setup-helper.exe"
 set "secretHelperExe=%scriptDir%setup-helper.exe"
-set "licenseValidatorProject=%scriptDir%..\DottoressaIorio.LicenseGenerator\DottoressaIorio.LicenseGenerator.csproj"
+set "licenseValidatorProject=%scriptDir%..\Praxiom.LicenseGenerator\Praxiom.LicenseGenerator.csproj"
 
 > "%logFile%" echo [%date% %time%] Installer script started.
 >> "%logFile%" echo [%date% %time%] Script path=%0
@@ -99,9 +99,9 @@ if not "%licenseFile%"=="" if not exist "%licenseFile%" (
     exit /b 1
 )
 if not exist "%licenseValidatorExe%" (
-    if exist "%scriptDir%tmp\LicenseValidator\DottoressaIorio.LicenseGenerator.exe" (
-        set "licenseValidatorExe=%scriptDir%tmp\LicenseValidator\DottoressaIorio.LicenseGenerator.exe"
-        set "secretHelperExe=%scriptDir%tmp\LicenseValidator\DottoressaIorio.LicenseGenerator.exe"
+    if exist "%scriptDir%tmp\LicenseValidator\Praxiom.LicenseGenerator.exe" (
+        set "licenseValidatorExe=%scriptDir%tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"
+        set "secretHelperExe=%scriptDir%tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"
     )
 )
 rem A trial install must always recover the locally preserved database.
@@ -147,7 +147,7 @@ set "secretsFolder=%destinationFolder%\secrets"
 set "encryptionKeyFile=%secretsFolder%\encryption-key.json"
 set "licenseDestination=%destinationFolder%\license.dat"
 set "service=Praxiom.App"
-set "app=DottoressaIorio.App.exe"
+set "app=Praxiom.App.exe"
 set "dbBackupFolder=_db_backup"
 set "legacyBackupDb=C:\Program Files\DottoressaIorio\_db_backup\app.db"
 set "configFile=%destinationFolder%\appsettings.Production.json"
@@ -523,7 +523,7 @@ exit /b 0
 sc query "%service%" >> "%logFile%" 2>&1
 sc queryex "%service%" >> "%logFile%" 2>&1
 set "DIAG_FILE=%scriptDir%service-diagnostics.tmp.log"
-powershell -NoProfile -Command "$ErrorActionPreference='Continue'; try { Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-15)} -ErrorAction Stop | Where-Object { $_.ProviderName -match 'ASP.NET|Application Error|.NET Runtime|IIS AspNetCore Module V2' -or $_.Message -match 'Praxiom|Praxiom.App|DottoressaIorio|DottoressaIorio.App.exe|Kestrel|address already in use|failed to start' } | Select-Object -First 20 TimeCreated, ProviderName, Id, LevelDisplayName, Message | Format-List | Out-String -Width 4096 | Set-Content -Encoding UTF8 -Path $env:DIAG_FILE } catch { $_ | Out-String | Set-Content -Encoding UTF8 -Path $env:DIAG_FILE }"
+powershell -NoProfile -Command "$ErrorActionPreference='Continue'; try { Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-15)} -ErrorAction Stop | Where-Object { $_.ProviderName -match 'ASP.NET|Application Error|.NET Runtime|IIS AspNetCore Module V2' -or $_.Message -match 'Praxiom|Praxiom.App.exe|Kestrel|address already in use|failed to start' } | Select-Object -First 20 TimeCreated, ProviderName, Id, LevelDisplayName, Message | Format-List | Out-String -Width 4096 | Set-Content -Encoding UTF8 -Path $env:DIAG_FILE } catch { $_ | Out-String | Set-Content -Encoding UTF8 -Path $env:DIAG_FILE }"
 if exist "%scriptDir%service-diagnostics.tmp.log" (
     >> "%logFile%" type "%scriptDir%service-diagnostics.tmp.log"
     del /q "%scriptDir%service-diagnostics.tmp.log" >nul 2>nul

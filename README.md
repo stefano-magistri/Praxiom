@@ -20,13 +20,13 @@ These 1440 × 1000 screenshots show the running application with demo data. Sele
 
 | Patients · light | Compact sidebar · dark |
 | --- | --- |
-| ![Patient search and recent visits](DottoressaIorio.App/wwwroot/guide/patients-list.png) | ![Patient list with the sidebar reduced to icons](docs/screenshots/patients-compact.png) |
+| ![Patient search and recent visits](Praxiom.App/wwwroot/guide/patients-list.png) | ![Patient list with the sidebar reduced to icons](docs/screenshots/patients-compact.png) |
 | **Patient record** | **Therapy editor** |
-| ![Patient details and therapy history](DottoressaIorio.App/wwwroot/guide/patient-detail.png) | ![Writing a therapy from a template](DottoressaIorio.App/wwwroot/guide/new-therapy.png) |
+| ![Patient details and therapy history](Praxiom.App/wwwroot/guide/patient-detail.png) | ![Writing a therapy from a template](Praxiom.App/wwwroot/guide/new-therapy.png) |
 | **Therapy templates** | **Edit template** |
-| ![Template search and actions](docs/screenshots/templates.png) | ![Formatting a reusable therapy description](DottoressaIorio.App/wwwroot/guide/edit-template.png) |
+| ![Template search and actions](docs/screenshots/templates.png) | ![Formatting a reusable therapy description](Praxiom.App/wwwroot/guide/edit-template.png) |
 | **Generated PDF** | **Settings** |
-| ![Therapy PDF in the browser viewer](DottoressaIorio.App/wwwroot/guide/print-view.png) | ![Theme selection and practice details](DottoressaIorio.App/wwwroot/guide/settings-screen.png) |
+| ![Therapy PDF in the browser viewer](Praxiom.App/wwwroot/guide/print-view.png) | ![Theme selection and practice details](Praxiom.App/wwwroot/guide/settings-screen.png) |
 
 ## Windows installation & licensing
 
@@ -46,14 +46,14 @@ Praxiom includes a Windows installer with machine- and user-bound licence valida
 
 ## Solution structure
 
-- `DottoressaIorio.App`: Blazor Server UI, startup wiring, auth/authz, HTTP endpoints, and app host.
-- `DottoressaIorio.Shared`: shared application code.
-- `DottoressaIorio.Models`: shared domain entities and validation attributes.
-- `DottoressaIorio.Data`: EF Core `ApplicationDbContext`, entity rules, and migrations.
-- `DottoressaIorio.Repositories`: persistence access and unit-of-work boundary.
-- `DottoressaIorio.Services`: encryption, licensing, PDF generation, backup, CSV export, and rich-text handling.
-- `DottoressaIorio.E2E`: Playwright end-to-end tests.
-- `DottoressaIorio.Repositories.Tests`, `DottoressaIorio.Services.Tests`, `DottoressaIorio.App.Tests`: unit and integration coverage.
+- `Praxiom.App`: Blazor Server UI, startup wiring, auth/authz, HTTP endpoints, and app host.
+- `Praxiom.Shared`: shared application code.
+- `Praxiom.Models`: shared domain entities and validation attributes.
+- `Praxiom.Data`: EF Core `ApplicationDbContext`, entity rules, and migrations.
+- `Praxiom.Repositories`: persistence access and unit-of-work boundary.
+- `Praxiom.Services`: encryption, licensing, PDF generation, backup, CSV export, and rich-text handling.
+- `Praxiom.E2E`: Playwright end-to-end tests.
+- `Praxiom.Repositories.Tests`, `Praxiom.Services.Tests`, `Praxiom.App.Tests`: unit and integration coverage.
 - `Setup`: publish, installer, uninstall, backup, and restore flow.
 
 ## Prerequisites
@@ -68,16 +68,16 @@ Praxiom includes a Windows installer with machine- and user-bound licence valida
 Restore, build, and test the full solution:
 
 ```powershell
-dotnet restore DottoressaIorio.slnx
-dotnet build DottoressaIorio.slnx --no-restore
-pwsh DottoressaIorio.E2E/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
-dotnet test DottoressaIorio.slnx --no-build
+dotnet restore Praxiom.slnx
+dotnet build Praxiom.slnx --no-restore
+pwsh Praxiom.E2E/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium
+dotnet test Praxiom.slnx --no-build
 ```
 
 Run the app locally:
 
 ```powershell
-dotnet run --project DottoressaIorio.App
+dotnet run --project Praxiom.App
 ```
 
 Useful startup flags:
@@ -91,9 +91,9 @@ Useful startup flags:
 
 Primary config files:
 
-- `DottoressaIorio.App/appsettings.json`
-- `DottoressaIorio.App/appsettings.Development.json`
-- `DottoressaIorio.App/appsettings.Production.json`
+- `Praxiom.App/appsettings.json`
+- `Praxiom.App/appsettings.Development.json`
+- `Praxiom.App/appsettings.Production.json`
 
 Relevant auth keys:
 
@@ -160,7 +160,7 @@ C:\ProgramData\Praxiom\license.dat
 ## PDF generation
 
 - Therapy PDFs are generated with Playwright Chromium.
-- Header and footer templates are loaded from `DottoressaIorio.App/_pdf_therapy`.
+- Header and footer templates are loaded from `Praxiom.App/_pdf_therapy`.
 - In Production on Windows, if `PLAYWRIGHT_BROWSERS_PATH` is not already set, the app uses:
 
 ```text
@@ -196,37 +196,37 @@ Use .NET 10 and run from the repository root. Restore after dependency changes a
 
 | Selection | Cases | Dependencies |
 | --- | ---: | --- |
-| Unit | 181 | Isolated logic, configuration, test doubles and EF InMemory |
-| Integration | 107 | Files, hosted endpoints, SQLite, SQLCipher, migrations, backup, trial persistence, environment changes and Chromium PDFs |
-| E2E | 38 | Windows identity, temporary licence, local Blazor host and Chromium |
+| Unit | 188 | Isolated logic, configuration, test doubles and EF InMemory |
+| Integration | 108 | Files, hosted endpoints, SQLite, SQLCipher, migrations, backup, trial persistence, environment changes and Chromium PDFs |
+| E2E | 42 | Windows identity, temporary licence, local Blazor host and Chromium |
 | E2ESmoke | 5 | Subset of E2E covering navigation, patients, therapies, templates and PDF settings |
-| OS=Windows | 39 | All E2E cases plus the DPAPI LocalMachine round trip |
+| OS=Windows | 43 | All E2E cases plus the DPAPI LocalMachine round trip |
 
 Run the fast suite while editing. Use the integration and smoke selections before a broader regression run.
 
 ```powershell
-dotnet test DottoressaIorio.slnx --no-build --filter "Category=Unit"
-dotnet test DottoressaIorio.slnx --no-build --filter "Category=Integration"
-dotnet test DottoressaIorio.E2E --no-build --filter "Category=E2ESmoke"
-dotnet test DottoressaIorio.E2E --no-build --filter "Category=E2E"
-dotnet test DottoressaIorio.slnx --no-build --filter "OS=Windows"
-dotnet test DottoressaIorio.slnx --no-build
+dotnet test Praxiom.slnx --no-build --filter "Category=Unit"
+dotnet test Praxiom.slnx --no-build --filter "Category=Integration"
+dotnet test Praxiom.E2E --no-build --filter "Category=E2ESmoke"
+dotnet test Praxiom.E2E --no-build --filter "Category=E2E"
+dotnet test Praxiom.slnx --no-build --filter "OS=Windows"
+dotnet test Praxiom.slnx --no-build
 ```
 
-The unfiltered Windows run covers all 326 cases. Smoke and Windows selections overlap the primary categories. The integration suite includes one Windows-only test. On Ubuntu 24.04 run the unit command and these portable integration steps. Linux checks rejection of unsupported DPAPI data. It excludes the successful Windows key round trip and all E2E tests that require Windows identity and registry access.
+The unfiltered Windows run covers all 338 cases. Smoke and Windows selections overlap the primary categories. The integration suite includes one Windows-only test. On Ubuntu 24.04 run the unit command and these portable integration steps. Linux checks rejection of unsupported DPAPI data. It excludes the successful Windows key round trip and all E2E tests that require Windows identity and registry access.
 
 ```powershell
-pwsh DottoressaIorio.E2E/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium --with-deps
-dotnet test DottoressaIorio.slnx --no-build --filter "Category=Integration&OS!=Windows"
+pwsh Praxiom.E2E/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium --with-deps
+dotnet test Praxiom.slnx --no-build --filter "Category=Integration&OS!=Windows"
 ```
 
 ### CI and diagnostics
 
-CI checks the PR head for PRs targeting `main` or `release/**`, and checks the pushed commit on those branches. Each test runner restores and builds once with its own NuGet package cache. Ubuntu runs the fast tests before installing Chromium, then the 106 portable integration cases. Windows runs the complete suite in one invocation, including all smoke tests. The existing installer build runs independently. For a `v*.*.*` release tag, both test runners must pass on that tag's SHA before the versioned installer is built and published. The tag run skips the separate unversioned installer.
+CI checks the PR head for PRs targeting `main` or `release/**`, and checks the pushed commit on those branches. Each test runner restores and builds once with its own NuGet package cache. Ubuntu runs the fast tests before installing Chromium, then the 107 portable integration cases. Windows runs the complete suite in one invocation, including all smoke tests. The existing installer build runs independently. For a `v*.*.*` release tag, both test runners must pass on that tag's SHA before the versioned installer is built and published. The tag run skips the separate unversioned installer.
 
 The [CI test script](.github/scripts/Test-Suite.ps1) fails on nonzero exits, unexpected test totals, skips and category conflicts. When adding tests, update the inventory and verify filtered totals against the full suite. A green command with no matching tests is insufficient. To reproduce a job, build Release and run `pwsh .github/scripts/Test-Suite.ps1 -Suite Windows`, or run the `Unit` and `PortableIntegration` suites on Linux.
 
-Download `tests-<OS>-<SHA>` from the Actions run within seven days. It contains per-project TRX results and `timings.csv` under each suite, plus available [E2E failure evidence](DottoressaIorio.E2E/README.md#diagnostics). The job log contains failure details. Local CI script output goes to `artifacts/tests/<suite>`. For local raw TRX add `--logger trx --results-directory artifacts/local` to a test command. Keep those raw results private.
+Download `tests-<OS>-<SHA>` from the Actions run within seven days. It contains per-project TRX results and `timings.csv` under each suite, plus available [E2E failure evidence](Praxiom.E2E/README.md#diagnostics). The job log contains failure details. Local CI script output goes to `artifacts/tests/<suite>`. For local raw TRX add `--logger trx --results-directory artifacts/local` to a test command. Keep those raw results private.
 
 Run tests against synthetic data only. Leave the shared E2E fixture serial and keep environment-mutating tests in the nonparallel process environment collection. For missing browser errors, use the Playwright script matching your build and ensure installation and test execution use the same `PLAYWRIGHT_BROWSERS_PATH`.
 
@@ -235,7 +235,7 @@ Run tests against synthetic data only. Leave the shared E2E fixture serial and k
 Build the published app package:
 
 ```powershell
-.\DottoressaIorio.App\publish.bat
+.\Praxiom.App\publish.bat
 ```
 
 Build the installer:
@@ -261,13 +261,13 @@ Current installer flow:
 - Trial mode unexpectedly active: verify `Authentication:AllowedUsername`, the installed `license.dat`, and the current Windows machine/user match.
 - PDF generation fails on installed environments: verify Chromium exists under `C:\ProgramData\Praxiom\ms-playwright` or rerun Playwright install.
 - Service start failures during install: inspect `Setup\install.log` and Windows event logs collected by the installer diagnostics step.
-- E2E startup failures: build `DottoressaIorio.App` first and ensure Windows identity/registry access is available.
+- E2E startup failures: build `Praxiom.App` first and ensure Windows identity/registry access is available.
 
 ## Additional project notes
 
-- [DottoressaIorio.App/README.md](DottoressaIorio.App/README.md)
-- [DottoressaIorio.Data/README.md](DottoressaIorio.Data/README.md)
-- [DottoressaIorio.Repositories/README.md](DottoressaIorio.Repositories/README.md)
-- [DottoressaIorio.Services/README.md](DottoressaIorio.Services/README.md)
-- [DottoressaIorio.E2E/README.md](DottoressaIorio.E2E/README.md)
+- [Praxiom.App/README.md](Praxiom.App/README.md)
+- [Praxiom.Data/README.md](Praxiom.Data/README.md)
+- [Praxiom.Repositories/README.md](Praxiom.Repositories/README.md)
+- [Praxiom.Services/README.md](Praxiom.Services/README.md)
+- [Praxiom.E2E/README.md](Praxiom.E2E/README.md)
 - [Setup/README.md](Setup/README.md)

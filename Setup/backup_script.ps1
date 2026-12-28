@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 
 # Manual/emergency fallback only.
 # Routine backups are online backups handled by:
-#   C:\ProgramData\Praxiom\DottoressaIorio.App.exe --online-backup
+#   C:\ProgramData\Praxiom\Praxiom.App.exe --online-backup
 # This script performs stop-service cold copy and should not be used for routine daytime scheduling.
 
 $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
