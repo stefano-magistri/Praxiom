@@ -120,11 +120,8 @@ ipch/
 
 # Visual Studio Trace Files
 *.e2e
-!Praxiom.E2E/
-!Praxiom.E2E/*.csproj
-!Praxiom.E2E/*.cs
-!Praxiom.E2E/*.json
-!Praxiom.E2E/*.md
+# Keep root E2E projects visible on case-insensitive filesystems.
+!/*.E2E/
 
 # TFS 2012 Local Workspace
 $tf/
@@ -261,8 +258,7 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
-!Praxiom.Services/Backup/
-!Praxiom.Services/Backup/*.cs
+!/*.Services/Backup/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/
@@ -406,16 +402,37 @@ FodyWeavers.xsd
 
 #Custom ignores
 */.artifacts/*
-DottoressaIorio.App/app*.db*
-Praxiom.App/app*.db*
-DottoressaIorio.App/_db_backup/*
-Praxiom.App/_db_backup/*
-DottoressaIorio.App/_runtime/*
-Praxiom.App/_runtime/*
-DottoressaIorio.E2E/appsettings.Local.json
-Praxiom.E2E/appsettings.Local.json
+# Local databases, SQLite sidecars and backups. Only the two demo fixtures belong in Git.
+*.db
+*.db-*
+*.db.*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+!/Demo/app_old.db
+!/Demo/app_unencrypted.db
+_db_backup/
+_runtime/
+
+# Local settings, licence files and signing material
+appsettings.[Ll]ocal.json
+appsettings.*.[Ll]ocal.json
+.env
+.env.local
+secrets/
+encryption-key.json
+license.dat
+*.lic
+*.pem
+*.key
+*.rsa
+*.p8
+*.p12
+*.snk
+/Setup/* Licenses/
+
 query
 Setup/Output/
-Setup/Praxiom Licenses/*
 Setup/Service.7z
 Setup/tmp/

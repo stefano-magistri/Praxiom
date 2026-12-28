@@ -1,4 +1,4 @@
-# Praxiom Medical Management System
+# <img src="Praxiom.App/wwwroot/praxiom-mark.png" width="36" height="36" alt=""> Praxiom Medical Management System
 
 [Interactive demo](https://stefano-magistri.github.io/Praxiom/) · [Guida rapida in italiano](docs/README.md) · [Praxiom on the developer portfolio](https://stefano-magistri.github.io/#praxiom)
 
@@ -254,6 +254,14 @@ Current installer flow:
 6. Installer writes the encryption key secret into `C:\ProgramData\Praxiom\secrets`.
 7. Installer deploys files, recreates the Windows service, installs Playwright Chromium, and creates the scheduled online-backup task.
 8. If database restore is requested, the restore script runs after install setup completes.
+
+## Azure deployment (manual only)
+
+The Azure trial has expired. Pushes no longer deploy to Azure. The [main workflow](.github/workflows/azure-main.yml) and [release workflow](.github/workflows/azure-release-praxiom.yml) both target the production slot of the `Praxiom` Azure Web App.
+
+Before running either workflow, obtain cost approval and provision a .NET 10 Azure App Service Web App named `Praxiom` in an active subscription. Configure the app settings, deployment permissions and GitHub OIDC trust for the intended repository and branch. Set the client ID, tenant ID and subscription ID in the GitHub Actions secrets referenced by the selected workflow. The two workflows use different secret names.
+
+In GitHub Actions, choose the appropriate workflow and verify the source branch and target before selecting **Run workflow**. GitHub Pages publishes the interactive demo independently.
 
 ## Troubleshooting
 
