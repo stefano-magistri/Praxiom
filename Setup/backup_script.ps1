@@ -15,41 +15,6 @@ $appRoot = "C:\ProgramData\Praxiom"
 $localBackupRoot = Join-Path $appRoot "_db_backup"
 $retentionCount = 360
 
-function Get-StoredEncryptionKey {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$AppRoot
-    )
-
-    $secretPath = Join-Path $AppRoot "secrets\encryption-key.json"
-    if (-not (Test-Path -Path $secretPath -PathType Leaf)) {
-        return $null
-    }
-
-    $helperPath = Join-Path $AppRoot "_setup\setup-helper.exe"
-    if (-not (Test-Path -Path $helperPath -PathType Leaf)) {
-        throw "Encrypted configuration detected at '$secretPath', but setup helper was not found at '$helperPath'."
-    }
-
-    $tempFile = [System.IO.Path]::GetTempFileName()
-    try {
-        $process = Start-Process -FilePath $helperPath -ArgumentList @("read-secret", "--secret-file", $secretPath) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $tempFile
-        if ($process.ExitCode -ne 0) {
-            throw "Failed to read encrypted key from '$secretPath' using '$helperPath'. Exit code: $($process.ExitCode)."
-        }
-
-        $encryptionKey = Get-Content -Raw -Path $tempFile
-        if ([string]::IsNullOrWhiteSpace($encryptionKey)) {
-            throw "Encrypted configuration detected at '$secretPath', but the decrypted key value was empty."
-        }
-
-        return $encryptionKey.Trim()
-    }
-    finally {
-        Remove-Item -Path $tempFile -Force -ErrorAction SilentlyContinue
-    }
-}
-
 function Get-DatabasePath {
     param(
         [Parameter(Mandatory = $true)]
@@ -58,8 +23,7 @@ function Get-DatabasePath {
 
     $encryptedPath = Join-Path $AppRoot "app.db"
     $unencryptedPath = Join-Path $AppRoot "app_unencrypted.db"
-    $configuredEncryptionKey = Get-StoredEncryptionKey -AppRoot $AppRoot
-    $preferredPath = if ([string]::IsNullOrWhiteSpace($configuredEncryptionKey)) {
+    $preferredPath = if (!(Test-Path -LiteralPath (Join-Path $AppRoot 'secrets\encryption-key.json') -PathType Leaf)) {
         $unencryptedPath
     }
     else {

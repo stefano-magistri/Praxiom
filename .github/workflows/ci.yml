@@ -135,8 +135,11 @@ jobs:
           Write-Host "Using ISCC: $iscc"
 
       - name: Build installer
-        shell: cmd
-        run: Setup\build-installer.bat
+        shell: pwsh
+        run: |
+          # Never embed the compatibility key in PR artifacts.
+          $env:PRAXIOM_ENCRYPTION_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          ./Setup/build-installer.bat
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4

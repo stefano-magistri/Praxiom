@@ -2,7 +2,8 @@
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
-#ifndef EncryptionKey
+#define EncryptionKey GetEnv("PRAXIOM_SETUP_KEY")
+#if EncryptionKey == ""
   #error EncryptionKey define is required.
 #endif
 
@@ -291,6 +292,26 @@ begin
     Result := not ShouldRestoreDatabase();
 end;
 
+function SetEnvironmentVariable(Name, Value: string): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall setuponly';
+
+function PrepareToInstall(var NeedsRestart: Boolean): string;
+var
+  Code: Integer;
+begin
+  Result := 'Impossibile proteggere la chiave del database.';
+  ExtractTemporaryFile('Praxiom.LicenseGenerator.exe');
+  if not SetEnvironmentVariable('PRAXIOM_SETUP_KEY', '{#EncryptionKey}') then Exit;
+  try
+    if Exec(ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe'),
+      'write-secret --secret-file ' + AddQuotes(ExpandConstant('{tmp}\protected.json')),
+      '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+      Result := '';
+  finally
+    SetEnvironmentVariable('PRAXIOM_SETUP_KEY', '');
+  end;
+end;
+
 function GetInstallParams(Value: string): string;
 begin
   Result :=
@@ -298,7 +319,7 @@ begin
     ' --app-url ' + AddQuotes(DefaultServiceUrl);
   if Trim(LicensePage.Values[0]) <> '' then
     Result := Result + ' --license-file ' + AddQuotes(LicensePage.Values[0]);
-  Result := Result + ' --encryption-key ' + AddQuotes('{#EncryptionKey}');
+  Result := Result + ' --protected-secret ' + AddQuotes(ExpandConstant('{tmp}\protected.json'));
   if ShouldRestoreDatabase() then
     Result := Result + ' --skip-auto-db-restore';
 end;

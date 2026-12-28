@@ -5,13 +5,12 @@ set "interactive=1"
 set "allowedUsername="
 set "appUrl=http://localhost:5000"
 set "licenseFile="
-set "encryptionKey="
+set "protectedSecret="
 set "skipAutoDbRestore=0"
 set "scriptDir=%~dp0"
 set "logFile=%~dp0install.log"
 set "statusFile=%~dp0install.status"
 set "licenseValidatorExe=%scriptDir%setup-helper.exe"
-set "secretHelperExe=%scriptDir%setup-helper.exe"
 set "licenseValidatorProject=%scriptDir%..\Praxiom.LicenseGenerator\Praxiom.LicenseGenerator.csproj"
 
 > "%logFile%" echo [%date% %time%] Installer script started.
@@ -59,13 +58,13 @@ if /I "%~1"=="--license-file" (
     shift
     goto parseArgs
 )
-if /I "%~1"=="--encryption-key" (
+if /I "%~1"=="--protected-secret" (
     if "%~2"=="" (
-        echo Missing value for --encryption-key.
+        echo Missing value for --protected-secret.
         if "%interactive%"=="1" pause
         exit /b 1
     )
-    set "encryptionKey=%~2"
+    set "protectedSecret=%~2"
     shift
     shift
     goto parseArgs
@@ -86,9 +85,9 @@ if "%allowedUsername%"=="" (
     if "%interactive%"=="1" pause
     exit /b 1
 )
-if "%encryptionKey%"=="" (
-    >> "%logFile%" echo [%date% %time%] ERROR: Missing required parameter --encryption-key.
-    echo Missing required parameter --encryption-key.
+if not exist "%protectedSecret%" (
+    >> "%logFile%" echo [%date% %time%] ERROR: Missing required parameter --protected-secret.
+    echo Missing required parameter --protected-secret.
     if "%interactive%"=="1" pause
     exit /b 1
 )
@@ -101,7 +100,6 @@ if not "%licenseFile%"=="" if not exist "%licenseFile%" (
 if not exist "%licenseValidatorExe%" (
     if exist "%scriptDir%tmp\LicenseValidator\Praxiom.LicenseGenerator.exe" (
         set "licenseValidatorExe=%scriptDir%tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"
-        set "secretHelperExe=%scriptDir%tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"
     )
 )
 rem A trial install must always recover the locally preserved database.
@@ -215,7 +213,7 @@ if not "%licenseFile%"=="" (
     )
 )
 
-call :writeEncryptionKeyFile "%encryptionKeyFile%" "%encryptionKey%"
+copy /Y "%protectedSecret%" "%encryptionKeyFile%" >nul
 if errorlevel 1 (
     >> "%logFile%" echo [%date% %time%] ERROR: Failed to write encryption key file "%encryptionKeyFile%".
     echo Failed to write encryption key file.
@@ -501,33 +499,10 @@ powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $u=$env:URL_TO_VA
 set "exitCode=%errorlevel%"
 endlocal & exit /b %exitCode%
 
-:writeEncryptionKeyFile
-setlocal
-set "keyFile=%~1"
-set "keyValue=%~2"
-if not exist "%secretHelperExe%" (
-    endlocal
-    exit /b 1
-)
-rem The helper writes the installed secret using the same DPAPI-backed format expected by runtime key resolution.
-"%secretHelperExe%" write-secret --secret-file "%keyFile%" --value "%keyValue%" >nul 2>> "%logFile%"
-if errorlevel 1 (
-    endlocal
-    exit /b 1
-)
-endlocal
-exit /b 0
-
 :logServiceDiagnostics
 >> "%logFile%" echo [%date% %time%] Collecting service diagnostics...
 sc query "%service%" >> "%logFile%" 2>&1
 sc queryex "%service%" >> "%logFile%" 2>&1
-set "DIAG_FILE=%scriptDir%service-diagnostics.tmp.log"
-powershell -NoProfile -Command "$ErrorActionPreference='Continue'; try { Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-15)} -ErrorAction Stop | Where-Object { $_.ProviderName -match 'ASP.NET|Application Error|.NET Runtime|IIS AspNetCore Module V2' -or $_.Message -match 'Praxiom|Praxiom.App.exe|Kestrel|address already in use|failed to start' } | Select-Object -First 20 TimeCreated, ProviderName, Id, LevelDisplayName, Message | Format-List | Out-String -Width 4096 | Set-Content -Encoding UTF8 -Path $env:DIAG_FILE } catch { $_ | Out-String | Set-Content -Encoding UTF8 -Path $env:DIAG_FILE }"
-if exist "%scriptDir%service-diagnostics.tmp.log" (
-    >> "%logFile%" type "%scriptDir%service-diagnostics.tmp.log"
-    del /q "%scriptDir%service-diagnostics.tmp.log" >nul 2>nul
-)
 exit /b 0
 
 :isServiceRunning
