@@ -44,7 +44,7 @@ Source: "tmp\LicenseValidator\DottoressaIorio.LicenseGenerator.exe"; DestDir: "{
 Source: "tmp\LicenseValidator\DottoressaIorio.LicenseGenerator.exe"; Flags: dontcopy
 
 [Run]
-Filename: "{app}\_setup\install.bat"; Parameters: "{code:GetInstallParams}"; Flags: runhidden waituntilterminated; StatusMsg: "Configurazione del servizio Windows in corso..."
+Filename: "{app}\_setup\install.bat"; Parameters: "{code:GetInstallParams}"; Flags: runhidden waituntilterminated; StatusMsg: "Configurazione del servizio Windows in corso..."; BeforeInstall: BeginServiceConfiguration
 Filename: "{code:GetConfiguredUrl}"; Description: "Apri l'applicazione al termine dell'installazione"; Flags: postinstall shellexec nowait skipifsilent; Check: ShouldOpenInstalledApplication
 
 [UninstallRun]
@@ -62,6 +62,8 @@ const
 
 var
   LicensePage: TInputFileWizardPage;
+  LicenseProgressPage: TOutputMarqueeProgressWizardPage;
+  ValidatedLicensePath: string;
   RestoreOptionPage: TInputOptionWizardPage;
   RestoreFilePage: TInputFileWizardPage;
   LicenseRequestNoteLabel: TNewStaticText;
@@ -103,6 +105,19 @@ begin
   Result := PromptForExistingInstallAction(ExistingUninstaller);
 end;
 
+procedure ResetRestoreSelection(Sender: TObject);
+begin
+  ValidatedLicensePath := '';
+  RestoreOptionPage.SelectedValueIndex := 0;
+  RestoreFilePage.Values[0] := '';
+end;
+
+function HasValidatedLicense(): Boolean;
+begin
+  Result := (ValidatedLicensePath <> '') and
+    (ValidatedLicensePath = Trim(LicensePage.Values[0]));
+end;
+
 procedure InitializeWizard;
 var
   DomainName: string;
@@ -132,6 +147,9 @@ begin
     'Se non selezioni alcun file, l''applicazione verra installata in modalita di prova.'
   );
   LicensePage.Add('File licenza:', 'File licenza (*.dat)|*.dat|Tutti i file (*.*)|*.*', '.dat');
+  LicenseProgressPage := CreateOutputMarqueeProgressPage(
+    'Licenza', 'Verifica del file di licenza selezionato.');
+  LicenseProgressPage.SetText('Verifica della licenza in corso...', '');
 
   RowTop := ScaleY(16);
   RowSpacing := ScaleY(10);
@@ -202,6 +220,7 @@ begin
     'Seleziona il file di backup `.db` che deve sostituire il database installato.'
   );
   RestoreFilePage.Add('Percorso file di backup:', 'Backup database (*.db)|*.db|Tutti i file (*.*)|*.*', '.db');
+  LicensePage.Edits[0].OnChange := @ResetRestoreSelection;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -210,6 +229,7 @@ begin
 
   if CurPageID = LicensePage.ID then
   begin
+    ValidatedLicensePath := '';
     if Trim(GetMachineId('')) = '' then
     begin
       MsgBox('Machine ID non disponibile. Contatta il fornitore del software.', mbError, MB_OK);
@@ -226,15 +246,19 @@ begin
 
     if (Trim(LicensePage.Values[0]) <> '') and (not FileExists(Trim(LicensePage.Values[0]))) then
     begin
+      ResetRestoreSelection(nil);
       MsgBox('Il file di licenza selezionato non esiste.', mbError, MB_OK);
       Result := False;
       Exit;
     end;
 
-    if (Trim(LicensePage.Values[0]) <> '') and (not ValidateSelectedLicense()) then
+    if Trim(LicensePage.Values[0]) <> '' then
     begin
-      Result := False;
-      Exit;
+      Result := ValidateSelectedLicense();
+      if Result then
+        ValidatedLicensePath := Trim(LicensePage.Values[0])
+      else
+        ResetRestoreSelection(nil);
     end;
   end;
 
@@ -259,7 +283,9 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
-  if PageID = RestoreFilePage.ID then
+  if PageID = RestoreOptionPage.ID then
+    Result := not HasValidatedLicense()
+  else if PageID = RestoreFilePage.ID then
     Result := not ShouldRestoreDatabase();
 end;
 
@@ -297,7 +323,8 @@ end;
 
 function ShouldRestoreDatabase(): Boolean;
 begin
-  Result := RestoreOptionPage.SelectedValueIndex = 1;
+  // Also gates --skip-auto-db-restore and the post-install PowerShell invocation.
+  Result := HasValidatedLicense() and (RestoreOptionPage.SelectedValueIndex = 1);
 end;
 
 function GetRestoreBackupPath(): string;
@@ -438,18 +465,27 @@ end;
 function ValidateSelectedLicense(): Boolean;
 var
   ValidatorExe: string;
+  ValidatorStarted: Boolean;
   CmdResult: Integer;
   Parameters: string;
 begin
   Result := False;
 
-  ExtractTemporaryFile('DottoressaIorio.LicenseGenerator.exe');
-  ValidatorExe := ExpandConstant('{tmp}\DottoressaIorio.LicenseGenerator.exe');
-  Parameters :=
-    'validate --license-file ' + AddQuotes(Trim(LicensePage.Values[0])) +
-    ' --allowed-username ' + AddQuotes(GetAllowedUsername(''));
+  // The progress page hides navigation and file controls while Setup processes messages.
+  try
+    LicenseProgressPage.Show;
+    LicenseProgressPage.Animate;
+    ExtractTemporaryFile('DottoressaIorio.LicenseGenerator.exe');
+    ValidatorExe := ExpandConstant('{tmp}\DottoressaIorio.LicenseGenerator.exe');
+    Parameters :=
+      'validate --license-file ' + AddQuotes(Trim(LicensePage.Values[0])) +
+      ' --allowed-username ' + AddQuotes(GetAllowedUsername(''));
+    ValidatorStarted := Exec(ValidatorExe, Parameters, '', SW_HIDE, ewWaitUntilTerminated, CmdResult);
+  finally
+    LicenseProgressPage.Hide;
+  end;
 
-  if not Exec(ValidatorExe, Parameters, '', SW_HIDE, ewWaitUntilTerminated, CmdResult) then
+  if not ValidatorStarted then
   begin
     MsgBox('File di licenza non valido. Contatta il fornitore del software.', mbError, MB_OK);
     Exit;
@@ -599,6 +635,12 @@ begin
   Result := '--silent';
 end;
 
+procedure BeginServiceConfiguration();
+begin
+  // File copying is complete. Service setup and optional restore have no measured progress.
+  WizardForm.ProgressGauge.Style := npbstMarquee;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   StatusFile: string;
@@ -636,6 +678,8 @@ begin
     Exit;
 
   // Restores run after install.bat finishes so the service and helper scripts already exist in ProgramData.
+  WizardForm.StatusLabel.Caption := 'Ripristino del database in corso...';
+  WizardForm.StatusLabel.Update;
   if not Exec(
     ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
     '-NoProfile -ExecutionPolicy Bypass -File ' +
