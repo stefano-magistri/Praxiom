@@ -1,0 +1,143 @@
+# Called only after install.bat validates the licence, username, URL and elevation.
+$ErrorActionPreference = 'Stop'
+$root = 'C:\ProgramData\Praxiom'
+$service = 'Praxiom.App'
+$status = "$PSScriptRoot\install.status"
+$helper = "$PSScriptRoot\setup-helper.exe"
+$backup = "$root\_db_backup"
+$work = "$backup\setup-$([Guid]::NewGuid())"
+$stage = "$work\new"
+$previous = "$work\previous"
+$changed = [Collections.Generic.List[string]]::new()
+$keep = $false
+$created = $false
+$stopped = $false
+$oldBrowser = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH','Machine')
+
+function Check-Database($path) {
+    & $helper check-db $path $env:protectedSecret
+    if ($LASTEXITCODE -ne 0) { throw 'Database incompatible' }
+}
+
+function Wait-Ready {
+    $limit = [DateTime]::UtcNow.AddSeconds(60)
+    do {
+        $process = Get-CimInstance Win32_Service -Filter "Name='$service'"
+        if (!$process.ProcessId) { break }
+        if (Get-NetTCPConnection -State Listen -OwningProcess $process.ProcessId -ErrorAction SilentlyContinue) { return }
+        Start-Sleep -Milliseconds 300
+    } while ([DateTime]::UtcNow -lt $limit)
+    throw 'Service not listening'
+}
+
+try {
+    $step = 'Preparazione della configurazione protetta'
+    if (Test-Path -LiteralPath "$root\secrets" -PathType Leaf) { throw 'Invalid secrets directory' }
+    New-Item -ItemType Directory -Path "$stage\secrets",$previous -Force | Out-Null
+    Copy-Item -LiteralPath $env:protectedSecret -Destination "$stage\secrets\encryption-key.json"
+    $step = 'Estrazione del pacchetto'
+    & "$PSScriptRoot\7z.exe" x "$PSScriptRoot\Service.7z" "-o$stage" -y | Out-Null
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path "$stage\Praxiom.App.exe")) { throw 'Package extraction failed' }
+
+    $step = 'Configurazione utente'
+    $config = "$stage\appsettings.Production.json"
+    $settings = Get-Content -Raw -Encoding UTF8 $config | ConvertFrom-Json
+    $settings.Authentication.AllowedUsername = $env:allowedUsername
+    $settings | ConvertTo-Json -Depth 32 | Set-Content -Encoding UTF8 $config
+    if ($env:licenseFile) { Copy-Item -LiteralPath $env:licenseFile -Destination "$stage\license.dat" }
+    Copy-Item "$PSScriptRoot\backup_script.ps1","$PSScriptRoot\restore_script.ps1" $stage
+
+    $step = 'Arresto del servizio precedente'
+    $old = Get-Service $service -ErrorAction SilentlyContinue
+    if ($old -and $old.Status -ne 'Stopped') {
+        $stopped = $true
+        Stop-Service $service
+        $old.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(60))
+    }
+
+    # Never overlay stale backup sidecars on a live database, or replace a good
+    # local copy with a fresh trial while an explicit restore is pending.
+    $step = 'Verifica del database locale e della chiave'
+    foreach ($name in 'app.db','app_unencrypted.db') {
+        $source = "$root\$name"
+        if (!(Test-Path $source)) { $source = "$backup\$name" }
+        if (!(Test-Path $source)) { continue }
+        if (Test-Path "$source-journal") { throw 'Unresolved journal' }
+        Copy-Item $source "$stage\$name"
+        if (Test-Path "$source-wal") { Copy-Item "$source-wal" "$stage\$name-wal" }
+        if ($name -eq 'app.db') { Check-Database "$stage\$name" }
+        else {
+            & $helper check-db "$stage\$name" '-'
+            if ($LASTEXITCODE -ne 0) { throw 'Invalid local database' }
+        }
+    }
+
+    # Keep the original bytes of every affected file until service startup and restore succeed.
+    $files = @(Get-ChildItem $stage -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($stage.Length+1) })
+    $files += 'license.dat','app.db','app.db-wal','app.db-shm','app_unencrypted.db','app_unencrypted.db-wal','app_unencrypted.db-shm'
+    foreach ($name in ($files | Sort-Object -Unique)) {
+        $step = "Installazione file $name"
+        $target = "$root\$name"
+        if ([IO.File]::Exists($target)) {
+            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName("$previous\$name")) | Out-Null
+            [IO.File]::Copy($target,"$previous\$name")
+        }
+        $changed.Add($name)
+        if ([IO.File]::Exists("$stage\$name")) {
+            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
+            [IO.File]::Copy("$stage\$name",$target,$true)
+        } else { [IO.File]::Delete($target) }
+    }
+
+    $step = 'Configurazione Playwright'
+    $env:PLAYWRIGHT_BROWSERS_PATH = "$root\ms-playwright"
+    [Environment]::SetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH',$env:PLAYWRIGHT_BROWSERS_PATH,'Machine')
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$root\playwright.ps1" install chromium
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Chromium installation failed' }
+
+    $step = 'Creazione del servizio'
+    if (!$old) {
+        New-Service -Name $service -DisplayName 'Praxiom App' -StartupType Automatic -Description 'Praxiom medical management application' -BinaryPathName ('"{0}\Praxiom.App.exe" --urls "{1}"' -f $root,$env:appUrl) | Out-Null
+        $created = $true
+    }
+    $step = 'Avvio del servizio'
+    Start-Service $service
+    Wait-Ready
+    if ($env:skipAutoDbRestore -eq '1') {
+        $step = 'Ripristino del database'
+        & "$PSScriptRoot\restore_script.ps1" -BackupPath $env:PRAXIOM_RESTORE_SOURCE
+    }
+
+    $step = 'Registrazione del backup pianificato'
+    & schtasks /Create /TN 'Praxiom Online Backup' /TR "$root\Praxiom.App.exe --online-backup" /SC DAILY /ST 20:00 /RU $env:allowedUsername /RL HIGHEST /IT /F
+    if ($LASTEXITCODE -ne 0) { throw 'Backup task registration failed' }
+    if (Get-ScheduledTask -TaskName 'DottoressaIorio Daily Backup' -ErrorAction SilentlyContinue) {
+        & schtasks /Delete /TN 'DottoressaIorio Daily Backup' /F
+    }
+    Set-Content $status 'SUCCESS' -Encoding ASCII
+} catch {
+    $message = "ERROR: $step ($($_.Exception.GetType().Name))"
+    Write-Output $message
+    try {
+        if ($changed.Count) {
+            if (Get-Service $service -ErrorAction SilentlyContinue) { Stop-Service $service -Force }
+            if ($created) {
+                & sc.exe delete $service
+                if ($LASTEXITCODE -ne 0) { throw 'Service cleanup failed' }
+            }
+            foreach ($name in $changed) {
+                if ([IO.File]::Exists("$previous\$name")) { [IO.File]::Copy("$previous\$name","$root\$name",$true) }
+                else { [IO.File]::Delete("$root\$name") }
+            }
+            [Environment]::SetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH',$oldBrowser,'Machine')
+        }
+        if ($stopped) { Start-Service $service; Wait-Ready }
+    } catch {
+        $keep = $true
+        $message += " - Recupero manuale necessario: $previous"
+    }
+    Set-Content $status $message -Encoding ASCII
+    exit 1
+} finally {
+    if (!$keep -and (Test-Path $work)) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+}

@@ -28,6 +28,7 @@ OutputBaseFilename=PraxiomSetup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+AllowCancelDuringInstall=no
 SetupIconFile=..\Praxiom.App\wwwroot\favicon.ico
 UninstallDisplayIcon={app}\Praxiom.App.exe
 
@@ -40,6 +41,7 @@ Source: "tmp\Service.7z"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "7z.exe"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "7z.dll"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "install.bat"; DestDir: "{app}\_setup"; Flags: ignoreversion
+Source: "configure.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "uninstall.bat"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "backup_script.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "restore_script.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
@@ -47,7 +49,6 @@ Source: "tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"; DestDir: "{app}\_se
 Source: "tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"; Flags: dontcopy
 
 [Run]
-Filename: "{app}\_setup\install.bat"; Parameters: "{code:GetInstallParams}"; Flags: runhidden waituntilterminated; StatusMsg: "Configurazione del servizio Windows in corso..."; BeforeInstall: BeginServiceConfiguration
 Filename: "{code:GetConfiguredUrl}"; Description: "Apri l'applicazione al termine dell'installazione"; Flags: postinstall shellexec nowait skipifsilent; Check: ShouldOpenInstalledApplication
 
 [UninstallRun]
@@ -75,16 +76,12 @@ var
   LicenseMachineIdEdit: TNewEdit;
   LicenseAllowedUserEdit: TNewEdit;
   InstallFailed: Boolean;
-  InstallFailedMessage: string;
 
 function InitializeSetup(): Boolean; forward;
 function GetMachineId(Value: string): string; forward;
 function GetAllowedUsername(Value: string): string; forward;
 
 function TryGetExistingUninstaller(var UninstallCommand: string): Boolean; forward;
-function TryGetExistingQuietUninstaller(var UninstallCommand: string): Boolean; forward;
-function SplitCommandLine(const CommandLine: string; var FileName: string; var Parameters: string): Boolean; forward;
-function WaitForExistingInstallRemoval(): Boolean; forward;
 function PromptForExistingInstallAction(const UninstallCommand: string): Boolean; forward;
 function IsValidServiceUrl(const Url: string): Boolean; forward;
 function ExtractPortFromUrl(const Url: string): Integer; forward;
@@ -94,7 +91,6 @@ function ShouldRestoreDatabase(): Boolean; forward;
 function GetRestoreBackupPath(): string; forward;
 function ValidateSelectedLicense(): Boolean; forward;
 function ShouldOpenInstalledApplication(): Boolean; forward;
-procedure UpdateFinishedPage(); forward;
 
 function InitializeSetup(): Boolean;
 var
@@ -295,7 +291,7 @@ end;
 function SetEnvironmentVariable(Name, Value: string): Boolean;
   external 'SetEnvironmentVariableW@kernel32.dll stdcall setuponly';
 
-function PrepareToInstall(var NeedsRestart: Boolean): string;
+function ProtectKey(): string;
 var
   Code: Integer;
 begin
@@ -363,126 +359,13 @@ begin
   Result := Result and (Trim(UninstallCommand) <> '');
 end;
 
-function TryGetExistingQuietUninstaller(var UninstallCommand: string): Boolean;
-begin
-  Result :=
-    RegQueryStringValue(HKLM64, ExistingInstallUninstallRegKey, 'QuietUninstallString', UninstallCommand) or
-    RegQueryStringValue(HKLM, ExistingInstallUninstallRegKey, 'QuietUninstallString', UninstallCommand);
-  Result := Result and (Trim(UninstallCommand) <> '');
-end;
-
-function SplitCommandLine(const CommandLine: string; var FileName: string; var Parameters: string): Boolean;
-var
-  TrimmedCommand: string;
-  ClosingQuotePos: Integer;
-  SeparatorPos: Integer;
-begin
-  Result := False;
-  FileName := '';
-  Parameters := '';
-  TrimmedCommand := Trim(CommandLine);
-  if TrimmedCommand = '' then
-    Exit;
-
-  if TrimmedCommand[1] = '"' then
-  begin
-    ClosingQuotePos := Pos('"', Copy(TrimmedCommand, 2, MaxInt));
-    if ClosingQuotePos = 0 then
-      Exit;
-
-    ClosingQuotePos := ClosingQuotePos + 1;
-    FileName := Copy(TrimmedCommand, 2, ClosingQuotePos - 2);
-    Parameters := Trim(Copy(TrimmedCommand, ClosingQuotePos + 1, MaxInt));
-    Result := True;
-    Exit;
-  end;
-
-  SeparatorPos := Pos(' ', TrimmedCommand);
-  if SeparatorPos = 0 then
-  begin
-    FileName := TrimmedCommand;
-    Result := True;
-    Exit;
-  end;
-
-  FileName := Copy(TrimmedCommand, 1, SeparatorPos - 1);
-  Parameters := Trim(Copy(TrimmedCommand, SeparatorPos + 1, MaxInt));
-  Result := True;
-end;
-
-function WaitForExistingInstallRemoval(): Boolean;
-var
-  RetryIndex: Integer;
-  RemainingUninstallCommand: string;
-begin
-  Result := False;
-  for RetryIndex := 1 to 10 do
-  begin
-    if not TryGetExistingUninstaller(RemainingUninstallCommand) then
-    begin
-      Result := True;
-      Exit;
-    end;
-
-    Sleep(1000);
-  end;
-end;
-
 function PromptForExistingInstallAction(const UninstallCommand: string): Boolean;
-var
-  ButtonResult: Integer;
-  EffectiveUninstallCommand: string;
-  UninstallFileName: string;
-  UninstallParameters: string;
-  ExecResult: Integer;
 begin
-  if WizardSilent then
-    ButtonResult := IDYES
-  else
-    ButtonResult := MsgBox(
-      'Praxiom risulta giá installato su questo computer.' + #13#10 + #13#10 +
-      'La versione corrente verra rimossa e l''installazione continuera automaticamente al termine della disinstallazione.' + #13#10 + #13#10 +
-      'Scegli "Si" per continuare oppure "No" per annullare l''installazione.',
-      mbConfirmation,
-      MB_YESNO or MB_DEFBUTTON2
-    );
-
-  if ButtonResult = IDYES then
-  begin
-    EffectiveUninstallCommand := UninstallCommand;
-    if WizardSilent then
-    begin
-      if not TryGetExistingQuietUninstaller(EffectiveUninstallCommand) then
-        EffectiveUninstallCommand := EffectiveUninstallCommand + ' /VERYSILENT /SUPPRESSMSGBOXES /NORESTART';
-    end;
-
-    if not SplitCommandLine(EffectiveUninstallCommand, UninstallFileName, UninstallParameters) then
-      MsgBox(
-        'Installazione interrotta. Impossibile individuare il programma di disinstallazione esistente. Disinstalla manualmente il software da "Programmi e funzionalita" e riprova.',
-        mbError,
-        MB_OK
-      )
-    else if not Exec(UninstallFileName, UninstallParameters, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ExecResult) then
-      MsgBox(
-        'Installazione interrotta. Impossibile avviare il programma di disinstallazione esistente. Disinstalla manualmente il software da "Programmi e funzionalita" e riprova.',
-        mbError,
-        MB_OK
-      )
-    else if not WaitForExistingInstallRemoval() then
-      MsgBox(
-        'Installazione interrotta. La disinstallazione della versione esistente non e stata completata correttamente.' + #13#10 +
-        'Verifica che Praxiom non risulti piu installato in "Programmi e funzionalita" e riprova.',
-        mbError,
-        MB_OK
-      )
-    else
-    begin
-      Result := True;
-      Exit;
-    end;
-  end;
-
-  Result := False;
+  Result := True;
+  if WizardSilent then Exit;
+  Result := (MsgBox(
+    'Praxiom risulta gia installato. Continuare con la reinstallazione mantenendo i dati locali?',
+    mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
 end;
 
 function ValidateSelectedLicense(): Boolean;
@@ -658,109 +541,51 @@ begin
   Result := '--silent';
 end;
 
-procedure BeginServiceConfiguration();
-begin
-  // File copying is complete. Service setup and optional restore have no measured progress.
-  WizardForm.ProgressGauge.Style := npbstMarquee;
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
+function PrepareToInstall(var NeedsRestart: Boolean): string;
 var
   StatusFile: string;
   StatusText: AnsiString;
-  RestoreResult: Integer;
+  Code: Integer;
+  Started: Boolean;
 begin
-  if CurStep <> ssPostInstall then
-    Exit;
-
-  StatusFile := ExpandConstant('{app}\_setup\install.status');
-  if not FileExists(StatusFile) then
-    Exit;
-
-  if LoadStringFromFile(StatusFile, StatusText) then
-  begin
-    if Pos('ERROR', UpperCase(String(StatusText))) > 0 then
-    begin
-      InstallFailed := True;
-      InstallFailedMessage :=
-        'Praxiom non e stato configurato correttamente.' + #13#10 +
-        'Apri "' + ExpandConstant('{app}\_setup\install.log') + '" per i dettagli.';
-      Exit;
+  Result := 'Configurazione non riuscita.';
+  LicenseProgressPage.SetText('Configurazione del servizio Windows in corso...', '');
+  LicenseProgressPage.Show;
+  try
+    LicenseProgressPage.Animate;
+    Result := ProtectKey();
+    if Result <> '' then Exit;
+    ExtractTemporaryFile('Service.7z');
+    ExtractTemporaryFile('7z.exe');
+    ExtractTemporaryFile('7z.dll');
+    ExtractTemporaryFile('install.bat');
+    ExtractTemporaryFile('configure.ps1');
+    ExtractTemporaryFile('backup_script.ps1');
+    ExtractTemporaryFile('restore_script.ps1');
+    ExtractTemporaryFile('setup-helper.exe');
+    StatusFile := ExpandConstant('{tmp}\install.status');
+    if FileExists(StatusFile) and not DeleteFile(StatusFile) then
+      RaiseException('Impossibile inizializzare lo stato di installazione.');
+    if ShouldRestoreDatabase() then
+      if not SetEnvironmentVariable('PRAXIOM_RESTORE_SOURCE', GetRestoreBackupPath()) then
+        RaiseException('Impossibile configurare il ripristino.');
+    try
+      Started := Exec(ExpandConstant('{tmp}\install.bat'), GetInstallParams(''),
+        '', SW_HIDE, ewWaitUntilTerminated, Code);
+    finally
+      SetEnvironmentVariable('PRAXIOM_RESTORE_SOURCE', '');
     end;
-
-    if Pos('WARNING', UpperCase(String(StatusText))) > 0 then
-      MsgBox(
-        'Installazione completata con avvisi. Apri "' +
-        ExpandConstant('{app}\_setup\install.log') + '" per i dettagli.',
-        mbInformation,
-        MB_OK
-      );
+    ForceDirectories(ExpandConstant('{app}\_setup'));
+    CopyFile(ExpandConstant('{tmp}\install.log'), ExpandConstant('{app}\_setup\install.log'), False);
+    CopyFile(StatusFile, ExpandConstant('{app}\_setup\install.status'), False);
+    if not LoadStringFromFile(StatusFile, StatusText) then
+      StatusText := 'Stato di installazione non disponibile.';
+    InstallFailed := not Started or (Code <> 0) or (Trim(String(StatusText)) <> 'SUCCESS');
+    if InstallFailed then
+      Result := 'Installazione non completata.' + #13#10 + String(StatusText)
+    else if ShouldRestoreDatabase() then
+      SuppressibleMsgBox('Ripristino del database completato con successo.', mbInformation, MB_OK, IDOK);
+  finally
+    LicenseProgressPage.Hide;
   end;
-
-  if not ShouldRestoreDatabase() then
-    Exit;
-
-  // Restores run after install.bat finishes so the service and helper scripts already exist in ProgramData.
-  WizardForm.StatusLabel.Caption := 'Ripristino del database in corso...';
-  WizardForm.StatusLabel.Update;
-  if not Exec(
-    ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -ExecutionPolicy Bypass -File ' +
-      AddQuotes(ExpandConstant('{app}\_setup\restore_script.ps1')) +
-      ' -BackupPath ' + AddQuotes(GetRestoreBackupPath()),
-    '',
-    SW_HIDE,
-    ewWaitUntilTerminated,
-    RestoreResult
-  ) then
-  begin
-    InstallFailed := True;
-    InstallFailedMessage :=
-      'Praxiom non e stato configurato correttamente.' + #13#10 +
-      'Impossibile avviare lo script di ripristino del database.' + #13#10 +
-      'Apri "' + ExpandConstant('{app}\_setup\install.log') + '" per i dettagli.';
-    MsgBox(
-      'Impossibile avviare lo script di ripristino del database. Potrai eseguirlo manualmente in seguito da "' +
-      ExpandConstant('{app}\_setup\restore_script.ps1') + '".',
-      mbError,
-      MB_OK
-    );
-    Exit;
-  end;
-
-  if RestoreResult <> 0 then
-  begin
-    InstallFailed := True;
-    InstallFailedMessage :=
-      'Praxiom non e stato configurato correttamente.' + #13#10 +
-      'Il ripristino del database non é riuscito.' + #13#10 +
-      'Apri "' + ExpandConstant('{app}\_setup\install.log') + '" per i dettagli.';
-    MsgBox(
-      'Ripristino del database non riuscito. Verifica il file di backup selezionato ed esegui "' +
-      ExpandConstant('{app}\_setup\restore_script.ps1') + '" manualmente se necessario.',
-      mbError,
-      MB_OK
-    );
-    Exit;
-  end;
-
-  MsgBox('Ripristino del database completato con successo.', mbInformation, MB_OK);
-end;
-
-procedure CurPageChanged(CurPageID: Integer);
-begin
-  if CurPageID <> wpFinished then
-    Exit;
-
-  UpdateFinishedPage();
-end;
-
-procedure UpdateFinishedPage();
-begin
-  if not InstallFailed then
-    Exit;
-
-  WizardForm.FinishedHeadingLabel.Caption := 'Installazione non completata';
-  WizardForm.FinishedLabel.Caption := InstallFailedMessage;
-  WizardForm.RunList.Visible := False;
 end;
