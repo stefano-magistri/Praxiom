@@ -21,8 +21,11 @@ if not exist "%sevenZipExe%" (
 if not exist "%tmpDir%" mkdir "%tmpDir%"
 if exist "%destinationFolder%" rmdir /s /q "%destinationFolder%"
 
+set "versionArg="
+if not "%~1"=="" set "versionArg=-p:Version=%~1"
+set "appVersion="
 rem Publish a self-contained Windows package so runtime install is not required.
-dotnet publish "%appProject%" -c Release -r win-x64 --self-contained true -o "%destinationFolder%"
+dotnet publish "%appProject%" -c Release -r win-x64 --self-contained true %versionArg% -o "%destinationFolder%"
 if errorlevel 1 (
     echo Publish failed.
     exit /b 1
@@ -41,6 +44,9 @@ if "%appVersion%"=="" (
     exit /b 1
 )
 
+if not "%~1"=="" set "appVersion=%~1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%setupDir%\test-version.ps1" -Directory "%destinationFolder%" -Version "%appVersion%"
+if errorlevel 1 exit /b 1
 > "%versionFile%" echo %appVersion%
 
 rem Create a new compressed archive (.7z) in a unique temp name first.

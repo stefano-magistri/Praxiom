@@ -10,6 +10,8 @@
 AppId={{A53D1775-E8B2-4E8D-9FB3-52312AA1E7A4}
 AppName={#MyAppName}
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}
+VersionInfoProductVersion={#AppVersion}
 AppPublisher=Praxiom
 DefaultDirName={commonappdata}\Praxiom
 DefaultGroupName={#MyAppName}

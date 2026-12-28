@@ -69,7 +69,7 @@ if /I "%iscc%"=="ISCC.exe" (
     )
 )
 
-call "%publishScript%"
+call "%publishScript%" "%appVersion%"
 if errorlevel 1 (
     echo Publish failed. Installer was not created.
     exit /b 1
@@ -116,6 +116,9 @@ if not exist "%outputFile%" (
     echo Installer build completed but output file was not found: "%outputFile%"
     exit /b 1
 )
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%test-version.ps1" -Installer "%outputFile%" -Version "%appVersion%"
+if errorlevel 1 exit /b 1
 
 rem Cleanup temporary staging artifacts after successful installer build.
 if exist "%tmpArchive%" del /q "%tmpArchive%"
