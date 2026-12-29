@@ -83,6 +83,7 @@ jobs:
         env:
           E2E__BaseUrl: https://127.0.0.1:0
           E2E__Headless: 'true'
+          PRAXIOM_RECOVERY_QUALIFICATION: container
         run: ./.github/scripts/Test-Suite.ps1 -Suite Windows
 
       - name: Upload test reports and failure diagnostics
