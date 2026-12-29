@@ -1,3 +1,4 @@
+using Praxiom.LicenseGenerator;
 using Praxiom.Data;
 using Praxiom.Services.SqlLiteEncryption;
 using Microsoft.Data.Sqlite;
@@ -26,6 +27,108 @@ public sealed class DatabaseMigrationTests : IDisposable
             .BuildServiceProvider();
         using var scope = provider.CreateScope();
         action(scope.ServiceProvider.GetRequiredService<ApplicationDbContext>());
+    }
+
+    [Fact]
+    public void HistoricalExport_UnwritableDatabaseFailsWithoutPlaintextFallback()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        WithDatabase(db => db.GetService<IMigrator>().Migrate(BeforeUniqueTitles), key);
+        using var factory = new SqlLiteDbEncryptionService(key, root.FullName);
+        using (var connection = factory.CreateConnection())
+        {
+            var blocked = root.CreateSubdirectory("blocked.db");
+            var failure = Assert.Throws<SqliteException>(() =>
+                HistoricalMigration.Export(connection, blocked.FullName, Guid.NewGuid().ToString("N")));
+            Assert.Equal(14, failure.SqliteErrorCode);
+            Assert.Empty(blocked.GetFileSystemInfos());
+        }
+        Assert.Equal(0, DatabaseCheck.Verify(factory.GetDatabasePath(), key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HistoricalExport_ReopensWithCustomerKeyOnly_AndPreservesEveryRow(bool current)
+    {
+        var old = Guid.NewGuid().ToString("N");
+        var customer = Guid.NewGuid().ToString("N");
+        var source = Path.Combine(root.FullName, "cold.db");
+        var output = Path.Combine(root.FullName, "verified");
+        WithDatabase(db =>
+        {
+            if (current) db.Database.Migrate();
+            else db.GetService<IMigrator>().Migrate(BeforeUniqueTitles);
+            db.Database.OpenConnection();
+            db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; PRAGMA wal_checkpoint(TRUNCATE)");
+            db.Database.ExecuteSqlRaw("""
+                INSERT INTO Patients (PatientId, FirstName, LastName, DateOfBirth, Notes, CreatedDate, Deleted)
+                VALUES (17, 'Test', 'Legacy', '1980-02-03', 'Note è', '2024-01-01', 0),
+                       (18, 'Test', 'Archive', '1981-02-03', NULL, '2024-01-01', 1);
+                INSERT INTO Therapies (TherapyId, PatientId, Description, CreatedDate, Deleted)
+                VALUES (5, 17, '<p>Test</p>', '2024-01-01', 0), (7, 18, 'Old', '2024-01-01', 1);
+                INSERT INTO TherapyTemplates (Title, Description, CreatedDate, Deleted)
+                VALUES ('Title', 'Keep', '2024-01-01', 0), ('Title', 'Archive', '2024-01-01', 1);
+                """);
+            db.Database.ExecuteSqlRaw("UPDATE sqlite_sequence SET seq=77 WHERE name='Patients'");
+            if (current) db.Database.ExecuteSqlRaw("UPDATE ClinicSettings SET TrialStartUtc='2025-02-01', ClinicName='Synthetic'");
+            foreach (var suffix in new[] { "", "-wal", "-shm" })
+                File.Copy(Path.Combine(root.FullName, "app.db") + suffix, source + suffix);
+        }, old);
+        var originals = Directory.GetFiles(root.FullName, "cold.db*").ToDictionary(x => x, File.ReadAllBytes);
+        HistoricalMigration.Migrate(source, output, old, customer);
+        foreach (var pair in originals) Assert.Equal(pair.Value, File.ReadAllBytes(pair.Key));
+        var restored = Path.Combine(root.FullName, "restore.db");
+        File.Copy(Assert.Single(Directory.GetFiles(output)), restored);
+        Assert.NotEqual(0, DatabaseCheck.Verify(restored, old));
+        Assert.Equal(0, DatabaseCheck.Verify(restored, customer));
+        using var factory = new SqlLiteDbEncryptionService(customer);
+        using var connection = factory.CreateConnectionForPath(restored);
+        using var context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection).Options);
+        Assert.Equal(6, context.Database.GetAppliedMigrations().Count());
+        using var sequence = connection.CreateCommand();
+        sequence.CommandText = "SELECT seq FROM sqlite_sequence WHERE name='Patients'";
+        Assert.Equal(77L, sequence.ExecuteScalar());
+        Assert.Equal("Note è", context.Patients.Single(p => p.PatientId == 17).Notes);
+        Assert.Equal(new[] { 17, 18 }, context.Therapies.IgnoreQueryFilters().OrderBy(t => t.TherapyId).Select(t => t.PatientId));
+        Assert.Equal(2, context.TherapyTemplates.IgnoreQueryFilters().Count());
+        var clinic = context.ClinicSettings.Single();
+        Assert.Equal(current ? new DateTime(2025, 2, 1) : (DateTime?)null, clinic.TrialStartUtc);
+        if (current) Assert.Equal("Synthetic", clinic.ClinicName);
+    }
+
+    [Theory]
+    [InlineData("key", "key incorrect")]
+    [InlineData("damage", "damaged")]
+    [InlineData("plain", "Plaintext")]
+    [InlineData("duplicates", "Duplicate active")]
+    [InlineData("history", "Unsupported migration")]
+    [InlineData("index", "EF migration failed")]
+    [InlineData("journal", "unresolved journal")]
+    [InlineData("wal", "WAL")]
+    public void HistoricalExport_RefusesUnsafeInputsAndDiscardsPartialWork(string scenario, string reason)
+    {
+        var key = Guid.NewGuid().ToString("N");
+        WithDatabase(db =>
+        {
+            db.GetService<IMigrator>().Migrate(BeforeUniqueTitles);
+            if (scenario == "duplicates") db.Database.ExecuteSqlRaw("""
+                INSERT INTO TherapyTemplates (Title,Description,CreatedDate,Deleted)
+                VALUES ('A','B','2024-02-01',0), ('A','C','2024-03-01',0)
+                """);
+            if (scenario == "history") db.Database.ExecuteSqlRaw("DELETE FROM __EFMigrationsHistory WHERE MigrationId LIKE '202401%'");
+            if (scenario == "index") db.Database.ExecuteSqlRaw("CREATE INDEX IX_TherapyTemplates_Title ON TherapyTemplates(Title)");
+        }, key);
+        var source = Path.Combine(root.FullName, "app.db");
+        if (scenario == "plain") File.WriteAllBytes(source, "SQLite format 3\0"u8.ToArray());
+        if (scenario == "damage") File.WriteAllBytes(source, new byte[512]);
+        if (scenario is "journal" or "wal") File.WriteAllBytes(source + "-" + scenario, new byte[33]);
+        var bytes = File.ReadAllBytes(source);
+        var failure = Assert.Throws<HistoricalMigration.Failure>(() =>
+            HistoricalMigration.Migrate(source, Path.Combine(root.FullName, "out"), scenario == "key" ? "wrong" : key, "different"));
+        Assert.Contains(reason, failure.Message);
+        Assert.Equal(bytes, File.ReadAllBytes(source));
+        Assert.Empty(root.GetDirectories());
     }
 
     [Fact]
