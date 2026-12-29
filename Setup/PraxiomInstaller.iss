@@ -2,10 +2,6 @@
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
-#define EncryptionKey GetEnv("PRAXIOM_SETUP_KEY")
-#if EncryptionKey == ""
-  #error EncryptionKey define is required.
-#endif
 
 [Setup]
 AppId={{A53D1775-E8B2-4E8D-9FB3-52312AA1E7A4}
@@ -117,6 +113,27 @@ begin
     (ValidatedLicensePath = Trim(LicensePage.Values[0]));
 end;
 
+procedure ExportActivation(Sender: TObject);
+var
+  FileName: string;
+  Code: Integer;
+begin
+  FileName := 'activation-request.json';
+  if not GetSaveFileName('Esporta richiesta di attivazione', FileName, '',
+    'Richiesta (*.json)|*.json', 'json') then Exit;
+  if FileExists(FileName) then begin
+    MsgBox('Scegli un nuovo nome per il file.', mbError, MB_OK);
+    Exit;
+  end;
+  ExtractTemporaryFile('Praxiom.LicenseGenerator.exe');
+  if Exec(ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe'),
+    'setup-request ' + AddQuotes(Trim(LicenseAllowedUserEdit.Text)) + ' ' + AddQuotes(FileName),
+    '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+    MsgBox('Invia la richiesta al fornitore e conferma separatamente il codice SHA-256:' + #13#10 + GetSHA256OfFile(FileName), mbInformation, MB_OK)
+  else
+    MsgBox('Impossibile esportare la richiesta. Verifica utente e chiave locale.', mbError, MB_OK);
+end;
+
 procedure InitializeWizard;
 var
   DomainName: string;
@@ -126,6 +143,7 @@ var
   RowSpacing: Integer;
   SectionSpacing: Integer;
   ShiftAmount: Integer;
+  ExportButton: TNewButton;
 begin
   // The wizard captures the exact machine/user pair that must match the generated local license.
   DomainName := GetEnv('USERDOMAIN');
@@ -143,9 +161,10 @@ begin
     wpWelcome,
     'Licenza',
     'Verifica i dati di licenza e seleziona il file ricevuto, se disponibile.',
-    'Se non selezioni alcun file, l''applicazione verra installata in modalita di prova.'
+    'Senza file viene mantenuta la licenza esistente o avviata una nuova prova.'
   );
   LicensePage.Add('File licenza:', 'File licenza (*.dat)|*.dat|Tutti i file (*.*)|*.*', '.dat');
+  LicensePage.Values[0] := ExpandConstant('{param:LICENSE|}');
   LicenseProgressPage := CreateOutputMarqueeProgressPage(
     'Licenza', 'Verifica del file di licenza selezionato.');
   LicenseProgressPage.SetText('Verifica della licenza in corso...', '');
@@ -187,14 +206,20 @@ begin
   LicenseRequestNoteLabel.Left := LicensePage.PromptLabels[0].Left;
   LicenseRequestNoteLabel.Top := LicenseAllowedUserEdit.Top + LicenseAllowedUserEdit.Height + RowSpacing;
   LicenseRequestNoteLabel.Width := LicensePage.SurfaceWidth - LicenseRequestNoteLabel.Left;
-  LicenseRequestNoteLabel.Height := ScaleY(42);
-  LicenseRequestNoteLabel.Caption :=
-    'Invia questi dati al fornitore per ricevere il file di licenza.' + #13#10 +
-    'Se non hai ancora il file, puoi continuare in modalita di prova.';
+  LicenseRequestNoteLabel.Height := ScaleY(24);
+  LicenseRequestNoteLabel.Caption := 'Per attivare una prova, esporta la richiesta dopo averla installata.';
   LicenseRequestNoteLabel.WordWrap := True;
+  ExportButton := TNewButton.Create(LicensePage);
+  ExportButton.Parent := LicensePage.Surface;
+  ExportButton.Left := LicenseRequestNoteLabel.Left;
+  ExportButton.Top := LicenseRequestNoteLabel.Top + LicenseRequestNoteLabel.Height;
+  ExportButton.Width := ScaleX(220);
+  ExportButton.Height := ScaleY(24);
+  ExportButton.Caption := 'Esporta richiesta di attivazione';
+  ExportButton.OnClick := @ExportActivation;
 
   ShiftAmount :=
-    (LicenseRequestNoteLabel.Top + LicenseRequestNoteLabel.Height + SectionSpacing) -
+    (ExportButton.Top + ExportButton.Height + RowSpacing) -
     LicensePage.PromptLabels[0].Top;
   LicensePage.PromptLabels[0].Top := LicensePage.PromptLabels[0].Top + ShiftAmount;
   LicensePage.Edits[0].Top := LicensePage.Edits[0].Top + ShiftAmount;
@@ -291,22 +316,6 @@ end;
 function SetEnvironmentVariable(Name, Value: string): Boolean;
   external 'SetEnvironmentVariableW@kernel32.dll stdcall setuponly';
 
-function ProtectKey(): string;
-var
-  Code: Integer;
-begin
-  Result := 'Impossibile proteggere la chiave del database.';
-  ExtractTemporaryFile('Praxiom.LicenseGenerator.exe');
-  if not SetEnvironmentVariable('PRAXIOM_SETUP_KEY', '{#EncryptionKey}') then Exit;
-  try
-    if Exec(ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe'),
-      'write-secret --secret-file ' + AddQuotes(ExpandConstant('{tmp}\protected.json')),
-      '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
-      Result := '';
-  finally
-    SetEnvironmentVariable('PRAXIOM_SETUP_KEY', '');
-  end;
-end;
 
 function GetConfiguredUrl(Value: string): string;
 var
@@ -325,7 +334,6 @@ begin
     ' --app-url ' + AddQuotes(GetConfiguredUrl(''));
   if Trim(LicensePage.Values[0]) <> '' then
     Result := Result + ' --license-file ' + AddQuotes(LicensePage.Values[0]);
-  Result := Result + ' --protected-secret ' + AddQuotes(ExpandConstant('{tmp}\protected.json'));
   if ShouldRestoreDatabase() then
     Result := Result + ' --skip-auto-db-restore';
 end;
@@ -389,8 +397,7 @@ begin
     ExtractTemporaryFile('Praxiom.LicenseGenerator.exe');
     ValidatorExe := ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe');
     Parameters :=
-      'validate --license-file ' + AddQuotes(Trim(LicensePage.Values[0])) +
-      ' --allowed-username ' + AddQuotes(GetAllowedUsername(''));
+      'setup-check ' + AddQuotes(GetAllowedUsername('')) + ' ' + AddQuotes(Trim(LicensePage.Values[0]));
     ValidatorStarted := Exec(ValidatorExe, Parameters, '', SW_HIDE, ewWaitUntilTerminated, CmdResult);
   finally
     LicenseProgressPage.Hide;
@@ -409,6 +416,7 @@ begin
   end;
 
   case CmdResult of
+    20: MsgBox('Licenza o chiave non compatibile con questo computer o con i dati esistenti.', mbError, MB_OK);
     2:
       MsgBox('File di licenza non trovato.', mbError, MB_OK);
     3:
@@ -558,8 +566,6 @@ begin
   LicenseProgressPage.Show;
   try
     LicenseProgressPage.Animate;
-    Result := ProtectKey();
-    if Result <> '' then Exit;
     ExtractTemporaryFile('Service.7z');
     ExtractTemporaryFile('7z.exe');
     ExtractTemporaryFile('7z.dll');
@@ -588,8 +594,11 @@ begin
     InstallFailed := not Started or (Code <> 0) or (Trim(String(StatusText)) <> 'SUCCESS');
     if InstallFailed then
       Result := 'Installazione non completata.' + #13#10 + String(StatusText)
-    else if ShouldRestoreDatabase() then
-      SuppressibleMsgBox('Ripristino del database completato con successo.', mbInformation, MB_OK, IDOK);
+    else begin
+      Result := '';
+      if ShouldRestoreDatabase() then
+        SuppressibleMsgBox('Ripristino del database completato con successo.', mbInformation, MB_OK, IDOK);
+    end;
   finally
     LicenseProgressPage.Hide;
   end;

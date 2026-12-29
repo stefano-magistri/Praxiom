@@ -16,10 +16,8 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Require the compatible release database key
+      - name: Validate reviewed provisioning and recovery public keys
         shell: pwsh
-        env:
-          PRAXIOM_ENCRYPTION_KEY: ${{ secrets.PRAXIOM_ENCRYPTION_KEY }}
         run: ./Setup/check-release-key.ps1
 
   regression:
@@ -80,7 +78,6 @@ jobs:
         shell: cmd
         env:
           PRAXIOM_OFFICIAL_RELEASE: '1'
-          PRAXIOM_ENCRYPTION_KEY: ${{ secrets.PRAXIOM_ENCRYPTION_KEY }}
         run: Setup\build-installer.bat %APP_VERSION%
 
       - name: Create GitHub Release

@@ -128,16 +128,16 @@ This repository intentionally preserves the current limited auth/authz model. Th
 
 - Encryption is handled by `SqlLiteDbEncryptionService` plus `EncryptionKeyResolver`.
 - In `Development`, the app accepts `EncryptionKey` from local configuration if present.
-- Outside `Development`, the app requires an installed local key file.
+- Installed executables and the Windows service require the local DPAPI key even with development configuration.
 - Default installed key path:
 
 ```text
 C:\ProgramData\Praxiom\secrets\encryption-key.json
 ```
 
-- The installed secret can be plain JSON with `EncryptionKey`, or a DPAPI LocalMachine-wrapped payload written by the setup helper.
+- Setup protects installed keys with DPAPI LocalMachine. See [installer trust, trial conversion and recovery](Setup/README.md#installer-trust-and-offline-provisioning).
 - With a non-empty key the app uses `app.db` and applies `PRAGMA key`.
-- Without a key the app uses `app_unencrypted.db`.
+- In explicitly unencrypted non-installed environments the app uses `app_unencrypted.db`.
 
 ## Licensing and trial behavior
 
@@ -196,11 +196,11 @@ Use .NET 10 and run from the repository root. Restore after dependency changes a
 
 | Selection | Cases | Dependencies |
 | --- | ---: | --- |
-| Unit | 198 | Isolated logic, configuration, test doubles and EF InMemory |
-| Integration | 114 | Files, hosted endpoints, SQLite, SQLCipher, migrations, backup, trial persistence, environment changes and Chromium PDFs |
+| Unit | 199 | Isolated logic, configuration, test doubles and EF InMemory |
+| Integration | 117 | Files, hosted endpoints, SQLite, SQLCipher, migrations, backup, trial persistence, environment changes and Chromium PDFs |
 | E2E | 42 | Windows identity, temporary licence, local Blazor host and Chromium |
 | E2ESmoke | 5 | Subset of E2E covering navigation, patients, therapies, templates and PDF settings |
-| OS=Windows | 45 | All E2E cases plus DPAPI LocalMachine, CNG and machine replacement |
+| OS=Windows | 48 | All E2E cases plus DPAPI LocalMachine, CNG and machine replacement |
 
 Run the fast suite while editing. Use the integration and smoke selections before a broader regression run.
 
@@ -213,7 +213,7 @@ dotnet test Praxiom.slnx --no-build --filter "OS=Windows"
 dotnet test Praxiom.slnx --no-build
 ```
 
-The unfiltered Windows run covers all 354 cases. Smoke and Windows selections overlap the primary categories. The integration suite includes three Windows-only tests. On Ubuntu 24.04 run the unit command and these portable integration steps. Linux checks rejection of unsupported DPAPI data. It excludes the successful Windows key round trips and all E2E tests that require Windows identity and registry access.
+The unfiltered Windows run covers all 358 cases. Smoke and Windows selections overlap the primary categories. The integration suite includes six Windows-only tests. On Ubuntu 24.04 run the unit command and these portable integration steps. Linux checks rejection of unsupported DPAPI data. It excludes the successful Windows key round trips and all E2E tests that require Windows identity and registry access.
 
 ```powershell
 pwsh Praxiom.E2E/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium --with-deps
@@ -250,7 +250,7 @@ Current installer flow:
 2. Publish the license helper.
 3. Build the Inno Setup installer.
 4. Installer collects the current Windows user and machine id.
-5. Installer optionally validates a provided `license.dat`.
+5. Installer validates both payloads of a provided `license.dat` or preserves an existing key. A fresh trial generates its own key.
 6. Installer writes the encryption key secret into `C:\ProgramData\Praxiom\secrets`.
 7. Installer deploys files, recreates the Windows service, installs Playwright Chromium, and creates the scheduled online-backup task.
 8. If database restore is requested, the restore script runs after install setup completes.

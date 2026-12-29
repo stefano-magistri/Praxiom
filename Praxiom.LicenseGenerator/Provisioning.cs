@@ -6,7 +6,11 @@ using Praxiom.Services.Licensing;
 
 namespace Praxiom.LicenseGenerator;
 
-internal sealed record ActivationData(int Version, Guid RequestId, string MachineId, string AllowedUsername, string PublicKey);
+internal sealed record ActivationData(int Version, Guid RequestId, string MachineId, string AllowedUsername, string PublicKey)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TrialEnvelope { get; init; }
+}
 internal sealed record ActivationRequest(ActivationData Data, string Proof);
 internal sealed record SignedLicense(int Version, Guid CustomerId, Guid DatabaseKeyId, string Token);
 internal sealed record KeyEnvelope(int Version, string Purpose, Guid CustomerId, Guid DatabaseKeyId,
@@ -75,10 +79,44 @@ internal static class Provisioning
         return new(data, Sign(recipient, "Praxiom.Activation", data));
     }
 
+    // Bind the escrow to this exact request. A vendor recovery ciphertext or a
+    // different machine's trial must never be accepted as a conversion request.
+    private static byte[] TrialBinding(ActivationData data) =>
+        SHA256.HashData(SigningBytes("Praxiom.Trial", data with { TrialEnvelope = null }));
+
+    internal static ActivationRequest TrialRequest(Guid id, string machine, string user, RSA recipient,
+        RSA recovery, byte[] key)
+    {
+        Require(key.Length == 32 && recovery.KeySize >= 3072 && Id(recipient) != Id(recovery));
+        var data = Request(id, machine, user, recipient).Data with { Version = 2 };
+        var bytes = new byte[64];
+        try
+        {
+            TrialBinding(data).CopyTo(bytes, 0);
+            key.CopyTo(bytes, 32);
+            data = data with { TrialEnvelope = Convert.ToBase64String(recovery.Encrypt(bytes, RSAEncryptionPadding.OaepSHA256)) };
+            return new(data, Sign(recipient, "Praxiom.Activation", data));
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    private static byte[] InitialKey(ActivationData data, RSA recovery)
+    {
+        if (data.TrialEnvelope is null) return RandomNumberGenerator.GetBytes(32);
+        var bytes = recovery.Decrypt(Decode(data.TrialEnvelope), RSAEncryptionPadding.OaepSHA256);
+        try
+        {
+            Require(bytes.Length == 64 && CryptographicOperations.FixedTimeEquals(bytes.AsSpan(0, 32), TrialBinding(data)));
+            return bytes[32..];
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
     // New customers only. A renewal or reissue must never call this method to replace an existing key.
     public static (LicenseContainer Container, ProvisioningPayload Archive) Issue(ActivationRequest request,
         Guid customerId, string licensePrivatePem, RSA signer, RSA recovery) =>
-        Package(request, customerId, licensePrivatePem, signer, recovery, null, Guid.NewGuid());
+        Package(request, customerId, licensePrivatePem, signer, recovery, null,
+            request.Data.TrialEnvelope is null ? Guid.NewGuid() : request.Data.RequestId);
 
     public static LicenseContainer Reissue(ActivationRequest request, Guid customerId, Guid keyId,
         string licensePrivatePem, RSA signer, RSA recovery, ProvisioningPayload archive) =>
@@ -104,7 +142,9 @@ internal static class Provisioning
         Guid customerId, string licensePrivatePem, RSA signer, RSA recovery, ProvisioningPayload? archive, Guid keyId)
     {
         var data = request.Data;
-        Require(data.Version == 1 && data.RequestId != Guid.Empty && customerId != Guid.Empty &&
+        Require(data.Version == (data.TrialEnvelope is null ? 1 : 2) &&
+                (archive is null || data.TrialEnvelope is null) &&
+                data.RequestId != Guid.Empty && customerId != Guid.Empty &&
                 !string.IsNullOrWhiteSpace(data.MachineId) && !string.IsNullOrWhiteSpace(data.AllowedUsername));
         using var recipient = RSA.Create();
         var spki = Decode(data.PublicKey);
@@ -118,7 +158,7 @@ internal static class Provisioning
                 new[] { Id(issuer), Id(signer), Id(recipient), Id(recovery) }.Distinct().Count() == 4);
         var license = new SignedLicense(1, customerId, keyId, LocalLicenseToken.CreateSignedLicense(
             new LicensePayload(LocalLicenseDefaults.ProductName, data.MachineId, data.AllowedUsername), licensePrivatePem));
-        var key = archive is null ? RandomNumberGenerator.GetBytes(32) :
+        var key = archive is null ? InitialKey(data, recovery) :
             Recover(archive, customerId, keyId, signer, recovery);
         try
         {
