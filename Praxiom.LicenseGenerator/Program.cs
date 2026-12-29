@@ -4,6 +4,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
 
+if (args is ["check-db", var database, var secretFile])
+    return DatabaseCheck.Run(database, secretFile);
+
 var command = LicenseToolCommand.Parse(args);
 if (command is null)
 {
@@ -18,9 +21,12 @@ switch (command)
     case ValidateLicenseCommand validate:
         return RunValidate(validate);
     case WriteSecretCommand writeSecret:
-        return RunWriteSecret(writeSecret);
-    case ReadSecretCommand readSecret:
-        return RunReadSecret(readSecret);
+        try { return RunWriteSecret(writeSecret); }
+        catch
+        {
+            Console.Error.WriteLine("Unable to protect the database key.");
+            return 11;
+        }
     default:
         PrintUsage();
         return 1;
@@ -87,58 +93,14 @@ static int RunWriteSecret(WriteSecretCommand options)
         Directory.CreateDirectory(outputDirectory);
     }
 
-    var rawBytes = Encoding.UTF8.GetBytes(options.SecretValue);
+    var rawBytes = Convert.FromBase64String(Environment.GetEnvironmentVariable("PRAXIOM_SETUP_KEY") ?? "");
+    if (string.IsNullOrWhiteSpace(Encoding.UTF8.GetString(rawBytes))) return 12;
     var protectedBytes = ProtectedData.Protect(rawBytes, null, DataProtectionScope.LocalMachine);
     var payload = new ProtectedSecretPayload("v1", "DPAPI-LocalMachine", Convert.ToBase64String(protectedBytes));
 
     File.WriteAllText(options.SecretPath, JsonSerializer.Serialize(payload));
     Console.WriteLine($"Secret file written to {options.SecretPath}");
     return 0;
-}
-
-static int RunReadSecret(ReadSecretCommand options)
-{
-    if (!OperatingSystem.IsWindows())
-    {
-        Console.Error.WriteLine("DPAPI local-machine protection is supported only on Windows.");
-        return 10;
-    }
-
-    if (!File.Exists(options.SecretPath))
-    {
-        Console.Error.WriteLine("Secret file not found.");
-        return 11;
-    }
-
-    try
-    {
-        var json = File.ReadAllText(options.SecretPath);
-        var payload = JsonSerializer.Deserialize<ProtectedSecretPayload>(json);
-        if (payload is null ||
-            !string.Equals(payload.Protection, "DPAPI-LocalMachine", StringComparison.Ordinal) ||
-            string.IsNullOrWhiteSpace(payload.Payload))
-        {
-            Console.Error.WriteLine("Secret file format is invalid.");
-            return 12;
-        }
-
-        var protectedBytes = Convert.FromBase64String(payload.Payload);
-        var rawBytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.LocalMachine);
-        var secretValue = Encoding.UTF8.GetString(rawBytes);
-        if (string.IsNullOrWhiteSpace(secretValue))
-        {
-            Console.Error.WriteLine("Secret value is empty.");
-            return 13;
-        }
-
-        Console.Write(secretValue);
-        return 0;
-    }
-    catch (Exception ex) when (ex is JsonException or FormatException or CryptographicException or IOException or UnauthorizedAccessException)
-    {
-        Console.Error.WriteLine(ex.Message);
-        return 14;
-    }
 }
 
 static void PrintUsage()
@@ -159,10 +121,6 @@ static void PrintUsage()
                           [--product-name "Praxiom"]
 
                         dotnet run --project Praxiom.LicenseGenerator -- write-secret ^
-                          --secret-file "<path-to-secret.json>" ^
-                          --value "<secret-value>"
-
-                        dotnet run --project Praxiom.LicenseGenerator -- read-secret ^
                           --secret-file "<path-to-secret.json>"
                       """);
 }
@@ -192,7 +150,6 @@ internal abstract record LicenseToolCommand
             "create" => CreateLicenseCommand.Parse(args[1..]),
             "validate" => ValidateLicenseCommand.Parse(args[1..]),
             "write-secret" => WriteSecretCommand.Parse(args[1..]),
-            "read-secret" => ReadSecretCommand.Parse(args[1..]),
             _ => CreateLicenseCommand.Parse(args)
         };
     }
@@ -309,72 +266,9 @@ internal sealed record ValidateLicenseCommand(
     }
 }
 
-internal sealed record WriteSecretCommand(string SecretPath, string SecretValue) : LicenseToolCommand
+internal sealed record WriteSecretCommand(string SecretPath) : LicenseToolCommand
 {
-    public new static WriteSecretCommand? Parse(string[] args)
-    {
-        string? secretPath = null;
-        string? secretValue = null;
-
-        for (var i = 0; i < args.Length; i++)
-        {
-            switch (args[i])
-            {
-                case "--secret-file":
-                    secretPath = ReadValue(args, ref i);
-                    break;
-                case "--value":
-                    secretValue = ReadValue(args, ref i);
-                    break;
-                default:
-                    return null;
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(secretPath) || secretValue is null)
-        {
-            return null;
-        }
-
-        return new WriteSecretCommand(secretPath, secretValue);
-    }
-
-    private static string? ReadValue(string[] args, ref int index)
-    {
-        index++;
-        return index < args.Length ? args[index] : null;
-    }
-}
-
-internal sealed record ReadSecretCommand(string SecretPath) : LicenseToolCommand
-{
-    public new static ReadSecretCommand? Parse(string[] args)
-    {
-        string? secretPath = null;
-
-        for (var i = 0; i < args.Length; i++)
-        {
-            switch (args[i])
-            {
-                case "--secret-file":
-                    secretPath = ReadValue(args, ref i);
-                    break;
-                default:
-                    return null;
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(secretPath))
-        {
-            return null;
-        }
-
-        return new ReadSecretCommand(secretPath);
-    }
-
-    private static string? ReadValue(string[] args, ref int index)
-    {
-        index++;
-        return index < args.Length ? args[index] : null;
-    }
+    public new static WriteSecretCommand? Parse(string[] args) =>
+        args is ["--secret-file", var path] && !string.IsNullOrWhiteSpace(path)
+            ? new WriteSecretCommand(path) : null;
 }

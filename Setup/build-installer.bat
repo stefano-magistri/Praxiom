@@ -8,6 +8,11 @@ if not "%~2"=="" (
 )
 
 set "scriptDir=%~dp0"
+if /I "%GITHUB_REF:~0,10%"=="refs/tags/" set "PRAXIOM_OFFICIAL_RELEASE=1"
+if "%PRAXIOM_OFFICIAL_RELEASE%"=="1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%check-release-key.ps1"
+    if errorlevel 1 exit /b 1
+)
 for %%I in ("%scriptDir%..") do set "repoDir=%%~fI"
 set "publishScript=%repoDir%\Praxiom.App\publish.bat"
 set "licenseToolProject=%repoDir%\Praxiom.LicenseGenerator\Praxiom.LicenseGenerator.csproj"
@@ -18,9 +23,6 @@ set "tmpArchive=%tmpDir%\Service.7z"
 set "validatorDir=%tmpDir%\LicenseValidator"
 set "validatorExe=%validatorDir%\Praxiom.LicenseGenerator.exe"
 set "versionFile=%tmpDir%\Service.version"
-set "encryptionKey=%PRAXIOM_ENCRYPTION_KEY%"
-set "developmentConfig=%repoDir%\Praxiom.App\appsettings.Development.json"
-
 if not exist "%publishScript%" (
     echo Missing publish script: "%publishScript%"
     exit /b 1
@@ -33,19 +35,6 @@ if not exist "%issFile%" (
 
 if not exist "%licenseToolProject%" (
     echo Missing license tool project: "%licenseToolProject%"
-    exit /b 1
-)
-
-if "%encryptionKey%"=="" (
-    if exist "%developmentConfig%" (
-        for /f "usebackq delims=" %%K in (`powershell -NoProfile -Command "$config=Get-Content -Raw '%developmentConfig%' | ConvertFrom-Json; if($null -ne $config.EncryptionKey -and -not [string]::IsNullOrWhiteSpace($config.EncryptionKey)){ $config.EncryptionKey }"`) do (
-            if not "%%K"=="" set "encryptionKey=%%K"
-        )
-    )
-)
-
-if "%encryptionKey%"=="" (
-    echo Missing encryption key. Set PRAXIOM_ENCRYPTION_KEY or define EncryptionKey in "%developmentConfig%" before running build-installer.bat.
     exit /b 1
 )
 
@@ -69,19 +58,24 @@ if /I "%iscc%"=="ISCC.exe" (
     )
 )
 
-call "%publishScript%"
+rem Never pass the installer key down to MSBuild, publish tools or 7-Zip.
+setlocal
+set "PRAXIOM_ENCRYPTION_KEY="
+set "PRAXIOM_SETUP_KEY="
+call "%publishScript%" "%appVersion%"
 if errorlevel 1 (
     echo Publish failed. Installer was not created.
     exit /b 1
 )
 
 if exist "%validatorDir%" rmdir /s /q "%validatorDir%"
-dotnet publish "%licenseToolProject%" -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true -o "%validatorDir%"
+dotnet publish "%licenseToolProject%" -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true -o "%validatorDir%"
 if errorlevel 1 (
     echo License validator publish failed. Installer was not created.
     exit /b 1
 )
 
+endlocal
 if not exist "%validatorExe%" (
     echo License validator publish completed but executable was not found: "%validatorExe%"
     exit /b 1
@@ -106,7 +100,7 @@ if "%appVersion%"=="" (
     exit /b 1
 )
 
-"%iscc%" /DAppVersion=%appVersion% /DEncryptionKey=%encryptionKey% "%issFile%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%compile.ps1" -Compiler "%iscc%" -Version "%appVersion%"
 if errorlevel 1 (
     echo Installer build failed.
     exit /b 1
@@ -116,6 +110,9 @@ if not exist "%outputFile%" (
     echo Installer build completed but output file was not found: "%outputFile%"
     exit /b 1
 )
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%test-version.ps1" -Installer "%outputFile%" -Version "%appVersion%"
+if errorlevel 1 exit /b 1
 
 rem Cleanup temporary staging artifacts after successful installer build.
 if exist "%tmpArchive%" del /q "%tmpArchive%"

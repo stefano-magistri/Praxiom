@@ -9,7 +9,21 @@ permissions:
   contents: read
 
 jobs:
+  check-release-key:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require the compatible release database key
+        shell: pwsh
+        env:
+          PRAXIOM_ENCRYPTION_KEY: ${{ secrets.PRAXIOM_ENCRYPTION_KEY }}
+        run: ./Setup/check-release-key.ps1
+
   regression:
+    needs: check-release-key
     uses: ./.github/workflows/ci.yml
 
   build-and-release-installer:
@@ -56,21 +70,18 @@ jobs:
       - name: Resolve app version from tag
         shell: pwsh
         run: |
-          $rawTag = "${{ github.ref_name }}"
-          $appVersion = $rawTag.TrimStart('v')
-          if (-not $appVersion) { throw "Invalid tag version: $rawTag" }
+          $rawTag = $env:GITHUB_REF_NAME
+          if ($rawTag -notmatch '^v[_.-]?(\d+\.\d+\.\d+(?:\.\d+)?)$') { throw 'Expected a numeric release tag' }
+          $appVersion = $Matches[1]
           "APP_VERSION=$appVersion" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Tag: $rawTag -> AppVersion: $appVersion"
 
       - name: Build installer
         shell: cmd
+        env:
+          PRAXIOM_OFFICIAL_RELEASE: '1'
+          PRAXIOM_ENCRYPTION_KEY: ${{ secrets.PRAXIOM_ENCRYPTION_KEY }}
         run: Setup\build-installer.bat %APP_VERSION%
-
-      - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PraxiomSetup-${{ github.ref_name }}
-          path: Setup/Output/PraxiomSetup.exe
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

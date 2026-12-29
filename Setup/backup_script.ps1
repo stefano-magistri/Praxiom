@@ -15,41 +15,6 @@ $appRoot = "C:\ProgramData\Praxiom"
 $localBackupRoot = Join-Path $appRoot "_db_backup"
 $retentionCount = 360
 
-function Get-StoredEncryptionKey {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$AppRoot
-    )
-
-    $secretPath = Join-Path $AppRoot "secrets\encryption-key.json"
-    if (-not (Test-Path -Path $secretPath -PathType Leaf)) {
-        return $null
-    }
-
-    $helperPath = Join-Path $AppRoot "_setup\setup-helper.exe"
-    if (-not (Test-Path -Path $helperPath -PathType Leaf)) {
-        throw "Encrypted configuration detected at '$secretPath', but setup helper was not found at '$helperPath'."
-    }
-
-    $tempFile = [System.IO.Path]::GetTempFileName()
-    try {
-        $process = Start-Process -FilePath $helperPath -ArgumentList @("read-secret", "--secret-file", $secretPath) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $tempFile
-        if ($process.ExitCode -ne 0) {
-            throw "Failed to read encrypted key from '$secretPath' using '$helperPath'. Exit code: $($process.ExitCode)."
-        }
-
-        $encryptionKey = Get-Content -Raw -Path $tempFile
-        if ([string]::IsNullOrWhiteSpace($encryptionKey)) {
-            throw "Encrypted configuration detected at '$secretPath', but the decrypted key value was empty."
-        }
-
-        return $encryptionKey.Trim()
-    }
-    finally {
-        Remove-Item -Path $tempFile -Force -ErrorAction SilentlyContinue
-    }
-}
-
 function Get-DatabasePath {
     param(
         [Parameter(Mandatory = $true)]
@@ -58,8 +23,7 @@ function Get-DatabasePath {
 
     $encryptedPath = Join-Path $AppRoot "app.db"
     $unencryptedPath = Join-Path $AppRoot "app_unencrypted.db"
-    $configuredEncryptionKey = Get-StoredEncryptionKey -AppRoot $AppRoot
-    $preferredPath = if ([string]::IsNullOrWhiteSpace($configuredEncryptionKey)) {
+    $preferredPath = if (!(Test-Path -LiteralPath (Join-Path $AppRoot 'secrets\encryption-key.json') -PathType Leaf)) {
         $unencryptedPath
     }
     else {
@@ -130,7 +94,19 @@ try {
         $service.WaitForStatus([System.ServiceProcess.ServiceControllerStatus]::Stopped, [TimeSpan]::FromSeconds(60))
     }
 
-    Copy-Item -Path $sourcePath -Destination $localBackupPath
+    # Publish only a verified standalone copy, including any committed WAL pages.
+    $stage = Join-Path $localBackupRoot "$([Guid]::NewGuid()).db"
+    try {
+        if (Test-Path "$sourcePath-journal") { throw 'Unresolved rollback journal.' }
+        Copy-Item $sourcePath $stage
+        if (Test-Path "$sourcePath-wal") { Copy-Item "$sourcePath-wal" "$stage-wal" }
+        $secret = if ($sourcePath -eq "$appRoot\app.db") { "$appRoot\secrets\encryption-key.json" } else { '-' }
+        & "$appRoot\_setup\setup-helper.exe" check-db $stage $secret
+        if ($LASTEXITCODE -ne 0) { throw 'Cold backup verification failed.' }
+        [IO.File]::Move($stage,$localBackupPath)
+    } finally {
+        Remove-Item -LiteralPath $stage,"$stage-wal","$stage-shm" -ErrorAction SilentlyContinue
+    }
     Get-ChildItem -Path $localBackupRoot -Filter "app_backup_*.db" -File |
         Sort-Object LastWriteTime -Descending |
         Select-Object -Skip $retentionCount |
@@ -141,7 +117,7 @@ try {
             New-Item -Path $oneDriveBackupRoot -ItemType Directory | Out-Null
         }
 
-        Copy-Item -Path $sourcePath -Destination $oneDriveBackupPath
+        Copy-Item -Path $localBackupPath -Destination $oneDriveBackupPath
         Get-ChildItem -Path $oneDriveBackupRoot -Filter "app_backup_*.db" -File |
             Sort-Object LastWriteTime -Descending |
             Select-Object -Skip $retentionCount |

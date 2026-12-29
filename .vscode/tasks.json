@@ -38,7 +38,7 @@
       "args": [
         "-NoProfile",
         "-Command",
-        "$key = Read-Host 'PRAXIOM_ENCRYPTION_KEY'; if ([string]::IsNullOrWhiteSpace($key)) { throw 'PRAXIOM_ENCRYPTION_KEY is required.' }; $env:PRAXIOM_ENCRYPTION_KEY = $key; & '.\\Setup\\build-installer.bat'"
+        "$key = [Net.NetworkCredential]::new('', (Read-Host 'PRAXIOM_ENCRYPTION_KEY' -AsSecureString)).Password; if ([string]::IsNullOrWhiteSpace($key)) { throw 'PRAXIOM_ENCRYPTION_KEY is required.' }; $env:PRAXIOM_ENCRYPTION_KEY = $key; & '.\\Setup\\build-installer.bat'"
       ],
       "group": "build",
       "problemMatcher": "$msCompile"

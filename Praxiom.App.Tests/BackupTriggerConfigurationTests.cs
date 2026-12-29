@@ -49,7 +49,9 @@ public class BackupTriggerConfigurationTests
     [Fact]
     public void Installer_CreatesDailyBackupTask()
     {
-        var installScript = ReadRepoFile("Setup", "install.bat");
+        var entryPoint = ReadRepoFile("Setup", "install.bat");
+        Assert.Contains("configure.ps1", entryPoint);
+        var installScript = entryPoint + ReadRepoFile("Setup", "configure.ps1");
 
         Assert.Contains('/' + "SC DAILY", installScript);
         Assert.Contains('/' + "ST 20:00", installScript);
