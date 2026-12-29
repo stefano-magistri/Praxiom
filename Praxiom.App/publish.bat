@@ -20,6 +20,7 @@ if not exist "%sevenZipExe%" (
 
 if not exist "%tmpDir%" mkdir "%tmpDir%"
 if exist "%destinationFolder%" rmdir /s /q "%destinationFolder%"
+if exist "%destinationFolder%" exit /b 1
 
 set "versionArg="
 if not "%~1"=="" set "versionArg=-p:Version=%~1"
@@ -48,6 +49,9 @@ if not "%~1"=="" set "appVersion=%~1"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%setupDir%\test-version.ps1" -Directory "%destinationFolder%" -Version "%appVersion%"
 if errorlevel 1 exit /b 1
 > "%versionFile%" echo %appVersion%
+
+pwsh -NoProfile -ExecutionPolicy Bypass -File "%setupDir%\check-publish.ps1" -Directory "%destinationFolder%"
+if errorlevel 1 exit /b 1
 
 rem Create a new compressed archive (.7z) in a unique temp name first.
 if exist "%archiveTemp%" del /q "%archiveTemp%"

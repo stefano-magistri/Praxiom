@@ -1,25 +1,27 @@
 @echo off
 setlocal EnableExtensions
 
-set "appVersion=%~1"
-if not "%~2"=="" (
-    rem Backward compatibility: old command format was "AllowedUsername" [AppVersion].
-    set "appVersion=%~2"
+set "mode="
+set "suffix="
+if /I "%~1"=="--qa" (
+    set "mode=-QA"
+    set "suffix=-QA"
+    shift /1
 )
-
+if not "%~2"=="" exit /b 1
+set "appVersion=%~1"
 set "scriptDir=%~dp0"
 if /I "%GITHUB_REF:~0,10%"=="refs/tags/" set "PRAXIOM_OFFICIAL_RELEASE=1"
-pwsh -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%check-release-key.ps1"
+pwsh -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%installer-trust.ps1" %mode%
 if errorlevel 1 exit /b 1
 for %%I in ("%scriptDir%..") do set "repoDir=%%~fI"
 set "publishScript=%repoDir%\Praxiom.App\publish.bat"
 set "licenseToolProject=%repoDir%\Praxiom.LicenseGenerator\Praxiom.LicenseGenerator.csproj"
 set "issFile=%scriptDir%PraxiomInstaller.iss"
-set "outputFile=%scriptDir%Output\PraxiomSetup.exe"
+set "outputFile=%scriptDir%Output\PraxiomSetup%suffix%.exe"
 set "tmpDir=%scriptDir%tmp"
 set "tmpArchive=%tmpDir%\Service.7z"
 set "validatorDir=%tmpDir%\LicenseValidator"
-set "validatorExe=%validatorDir%\Praxiom.LicenseGenerator.exe"
 set "versionFile=%tmpDir%\Service.version"
 if not exist "%publishScript%" (
     echo Missing publish script: "%publishScript%"
@@ -56,10 +58,6 @@ if /I "%iscc%"=="ISCC.exe" (
     )
 )
 
-rem Discard legacy database key variables before publishing.
-setlocal
-set "PRAXIOM_ENCRYPTION_KEY="
-set "PRAXIOM_SETUP_KEY="
 call "%publishScript%" "%appVersion%"
 if errorlevel 1 (
     echo Publish failed. Installer was not created.
@@ -67,18 +65,7 @@ if errorlevel 1 (
 )
 
 if exist "%validatorDir%" rmdir /s /q "%validatorDir%"
-pwsh -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%check-release-key.ps1" -Publish
-if errorlevel 1 (
-    echo License validator publish failed. Installer was not created.
-    exit /b 1
-)
-
-endlocal
-if not exist "%validatorExe%" (
-    echo License validator publish completed but executable was not found: "%validatorExe%"
-    exit /b 1
-)
-
+if exist "%validatorDir%" exit /b 1
 if not exist "%tmpArchive%" (
     echo Publish completed but staging archive was not found: "%tmpArchive%"
     exit /b 1
@@ -98,7 +85,7 @@ if "%appVersion%"=="" (
     exit /b 1
 )
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%compile.ps1" -Compiler "%iscc%" -Version "%appVersion%"
+pwsh -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%installer-trust.ps1" %mode% -Compiler "%iscc%" -Version "%appVersion%"
 if errorlevel 1 (
     echo Installer build failed.
     exit /b 1

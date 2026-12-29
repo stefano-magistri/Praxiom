@@ -72,7 +72,7 @@ dotnet test Praxiom.slnx --configuration Release
 If your change affects installer, packaging, or deployment scripts, also validate:
 
 ```bat
-Setup\build-installer.bat
+Setup\build-installer.bat --qa
 ```
 
 ### Test Scope Expectations

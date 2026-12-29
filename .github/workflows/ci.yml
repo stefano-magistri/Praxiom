@@ -113,7 +113,7 @@ jobs:
 
       - name: Test installer trust validation
         shell: pwsh
-        run: ./Setup/test-release-key.ps1
+        run: ./Setup/test-installer-trust.ps1
 
       - name: Install Inno Setup
         shell: pwsh
@@ -140,12 +140,11 @@ jobs:
 
       - name: Build installer
         shell: pwsh
-        run: |
-          $env:PRAXIOM_QA_BUILD = '1'
-          ./Setup/build-installer.bat
+        run: ./Setup/build-installer.bat --qa
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PraxiomSetup
-          path: Setup/Output/PraxiomSetup.exe
+          name: PraxiomSetup-QA
+          path: Setup/Output/PraxiomSetup-QA.exe
+          if-no-files-found: error

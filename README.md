@@ -238,13 +238,13 @@ Build the published app package:
 .\Praxiom.App\publish.bat
 ```
 
-Build the installer:
+Build an isolated QA installer for disposable trials.
 
 ```powershell
-.\Setup\build-installer.bat
+.\Setup\build-installer.bat --qa
 ```
 
-Current installer flow:
+QA produces `Setup/Output/PraxiomSetup-QA.exe`. For the generic customer installer, follow the [public trust approval and release procedure](Setup/README.md#installer-trust-and-offline-provisioning). Neither build receives a database encryption key.
 
 1. Publish the app as self-contained `win-x64`.
 2. Publish the license helper.
