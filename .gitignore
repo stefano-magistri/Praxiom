@@ -423,6 +423,8 @@ appsettings.*.[Ll]ocal.json
 secrets/
 encryption-key.json
 license.dat
+activation-request.json
+*.recovery
 *.lic
 *.pem
 *.key
