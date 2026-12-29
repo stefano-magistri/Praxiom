@@ -16,7 +16,7 @@ The `Setup` folder contains the publish, installer, uninstall, backup, and resto
 ## Current behavior
 
 - Installer writes the encryption key through the bundled helper into the installed secret file.
-- Installer can validate `license.dat` before copying it.
+- Setup verifies the signed licence, recipient and provisioning signature before staging the original DIOL1 token for runtime validation.
 - Installer reuses the installed service or creates it on a clean system and schedules `Praxiom.App.exe --online-backup`.
 - Explicit restore requires a validated licence and a selected backup. Both copies of `restore_script.ps1` check the installed licence against the current machine and Windows user before touching the service or database.
 - Automatic preservation of the local database remains enabled for trial and licensed installations unless a licensed user explicitly requests replacement.
@@ -41,19 +41,22 @@ Run `Output\PraxiomSetup.exe` in a disposable Sandbox. Use a test backup and a l
 
 Setup uses `http://localhost:5000` by default. Use `PraxiomSetup.exe /PORT=5001` to request another local port, including on reinstall or upgrade. Repeat the option to retain a nondefault port. The service, web shortcuts and finish-page link use the same endpoint. If configuration fails, Setup restores the previous service command line and checks the original endpoint when the service was running.
 
-In a clean disposable Windows Sandbox, run `test-service-url.ps1 -ExpectedSandbox $env:COMPUTERNAME -Installer C:\Lab\current.exe -Upgrade C:\Lab\newer.exe` with two versions built using the same disposable key. The test requires free ports 5000 and 5001. It leaves the recovered service running on 5001 for inspection.
+In a clean disposable Windows Sandbox, run `test-service-url.ps1 -ExpectedSandbox $env:COMPUTERNAME -Installer C:\Lab\current.exe -Upgrade C:\Lab\newer.exe` with two versions built with the same test trust anchors. The test requires free ports 5000 and 5001. It leaves the recovered service running on 5001 for inspection.
 
 ## Recovery and qualification
 
 Build with `Setup\build-installer.bat 2.1.2` for a numeric test version. Omitting the argument uses the app project's version. The release job derives the same number from the Git tag. Publishing checks the assembly and executable, and compilation checks the installer version. Compare the installed uninstall entry's DisplayVersion with that number.
 
-Tagged releases require the GitHub Actions repository secret `PRAXIOM_ENCRYPTION_KEY`. Configure it through GitHub's secret settings using the approved existing compatibility key. The release job checks its exact UTF-8 fingerprint against the historical v_0.9.0 default before regression. The build script checks again before publishing and the compiler wrapper checks before packaging. Missing, blank or incompatible values block the release. No development fallback is allowed for tags. Do not change the fingerprint to work around a rejection.
+### Installer trust and offline provisioning
 
-The historical default was publicly exposed. The fingerprint guards against accidental incompatibility only. Storing that value as a GitHub secret cannot restore confidentiality. Any long-term key replacement requires a separately reviewed database and backup migration plan.
+Installer builds require PowerShell 7 and Inno Setup 6. Before release supply two independently reviewed RSA SubjectPublicKeyInfo PEM files (PUBLIC KEY, at least 3072 bits) in `Setup/Trust`. Use `provisioning.pub` for signature verification and `recovery.pub` for trial escrow. Confirm fingerprints with the vendor offline before code review. Keep private keys outside the checkout. The helper embeds only the public SPKI bytes. Tagged builds fail closed without these files and reject QA mode. The original DIOL1 licence trust anchor is unchanged.
 
-For local development the standard VS Code task retains its environment-first, development-config fallback. The masked prompt task supplies an explicit value. CI uses a random disposable key and runs `Setup/test-release-key.ps1` to verify rejection without building an official installer.
+Use the standard VS Code installer task with reviewed files. CI and **Build: Disposable QA Installer** use `PRAXIOM_QA_BUILD=1` and discard the generated private keys. These packages are for disposable trials only. Do not use them with customer data. For licensed qualification build in isolation with all three synthetic trust anchors and retain their private counterparts only on the offline test issuer. No database password is a build input.
 
-The offline installer contains recoverable key material for compatibility with existing encrypted backups. Base64 is only a transport encoding. Restrict access to release builds, build environments and dumps. The existing development fallback is unsuitable as a confidential production secret. PR artifacts use independent random keys and **cannot** restore production data. The helper receives the value in its environment and writes only a DPAPI LocalMachine payload. Local administrators and processes with access to that payload on that machine are inside the trust boundary.
+1. For a new licensed installation, select **Esporta richiesta di attivazione**. Send the JSON privately and confirm its fingerprint separately. Keep the machine and Windows account unchanged. Obtain a single `license.dat` using the [vendor instructions](../Praxiom.LicenseGenerator/README.md). Select it in the wizard. For unattended operation use `/LICENSE="C:\\path\\license.dat"`.
+2. For a new trial leave the file blank. Setup generates a random key and saves its signed, vendor-encrypted recovery request inside the DPAPI-protected installation metadata. Reopen Setup after installing and export that request. Keep an independent offline copy with database backups. A request exported before trial installation cannot convert that trial. Until exported, loss of the machine can also destroy its only recovery material.
+3. To convert, use the exported trial request for first issuance. The vendor verifies the fingerprint and provisions the original key. Setup rejects an unrelated key or identity. On computer loss the vendor needs the escrow request or verified archive and a fresh replacement request. Register the original trial request before reissuing to the replacement machine.
+4. For repair leave the licence blank to retain the current token and secret. Uninstall retains the secrets directory, installed token and local backups. Never delete these to force a reinstall. A missing secret with existing data requires supervised recovery. Legacy DPAPI installations keep their original key. The historically exposed shared key remains a risk until a separately approved conversion. Do not assign a fresh key to an old database.
 
 Use only closed, trusted backup files. Keep a matching WAL beside the database if present. Setup and manual recovery verify copies, rebuild SHM and checkpoint WAL. A manual restore retains a verified pre-restore snapshot under `_db_backup`. If the installed database cannot be snapshotted, stop and preserve the database, sidecars and protected secret for supervised recovery. If automatic recovery itself fails, retain the indicated snapshot or setup directory. Do not retry over it. Power loss, storage failure and an unrelated writer are outside the process rollback guarantee.
 
@@ -61,7 +64,7 @@ On disposable Windows Sandbox instances only, run the following from elevated Wi
 
 1. On a blank guest, run `test-installation.ps1 -ExpectedSandbox $env:COMPUTERNAME -Installer C:\Lab\PraxiomSetup.exe`. It blocks the secret directory and occupies the service port. Both attempts must fail without a residual service or executable.
 2. Install normally, seed synthetic records and use a valid guest licence. Run `test-recovery.ps1 -ExpectedSandbox $env:COMPUTERNAME`. It checks wrong-key and corruption rejection, injects one startup failure and verifies rollback and successful restore.
-3. Repeat the same version and a higher version with a different disposable build key. Expect nonzero exits and unchanged installed version, helper, records, service and task. Repeat with the matching key and verify the record relationships and trial start.
+3. Run `test-repair.ps1` with the same version and a higher version while the script holds the original secret aside. Expect nonzero exits and unchanged installed version, helper, records, service and task. Repeat with the original secret and verify the record relationships and trial start.
 4. Inspect Setup and install logs for the disposable canary and its encoded form without displaying either. Neither may appear. Run `test-restore.ps1` for wizard and secret transport checks.
 
 ## Notes for contributors

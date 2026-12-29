@@ -25,7 +25,11 @@ try
     if (isWindowsService) builder.Host.UseWindowsService();
 
     var encryptionKeyResolver = new EncryptionKeyResolver(configuration, builder.Environment.EnvironmentName);
-    var encryptionKey = encryptionKeyResolver.Resolve();
+    var installed = isWindowsService || OperatingSystem.IsWindows() &&
+        string.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory),
+            Path.GetDirectoryName(Path.GetDirectoryName(EncryptionKeyResolver.DefaultLocalKeyFilePath)),
+            StringComparison.OrdinalIgnoreCase);
+    var encryptionKey = encryptionKeyResolver.Resolve(installed);
     var allowedUsername = configuration["Authentication:AllowedUsername"]!;
 
     var useNegotiate = configuration.GetValue<bool>("Authentication:UseNegotiate");

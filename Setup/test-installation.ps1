@@ -11,7 +11,8 @@ function Invoke-SetupFailure($expected) {
     if (!$process.ExitCode -or (Get-Content "$root\_setup\install.status" -Raw) -notmatch $expected) {
         throw "Expected setup failure during $expected"
     }
-    if ((Get-Service Praxiom.App -ErrorAction SilentlyContinue) -or (Test-Path "$root\Praxiom.App.exe")) {
+    if ((Get-Service Praxiom.App -ErrorAction SilentlyContinue) -or (Test-Path "$root\Praxiom.App.exe") -or
+        (Test-Path "$root\secrets\encryption-key.json")) {
         throw 'Incomplete installation left behind'
     }
 }

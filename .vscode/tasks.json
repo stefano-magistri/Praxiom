@@ -32,13 +32,13 @@
       "problemMatcher": "$msCompile"
     },
     {
-      "label": "Build: Installer Prompt Key",
+      "label": "Build: Disposable QA Installer",
       "type": "process",
       "command": "powershell",
       "args": [
         "-NoProfile",
         "-Command",
-        "$key = [Net.NetworkCredential]::new('', (Read-Host 'PRAXIOM_ENCRYPTION_KEY' -AsSecureString)).Password; if ([string]::IsNullOrWhiteSpace($key)) { throw 'PRAXIOM_ENCRYPTION_KEY is required.' }; $env:PRAXIOM_ENCRYPTION_KEY = $key; & '.\\Setup\\build-installer.bat'"
+        "$env:PRAXIOM_QA_BUILD = '1'; & '.\\Setup\\build-installer.bat'; exit $LASTEXITCODE"
       ],
       "group": "build",
       "problemMatcher": "$msCompile"

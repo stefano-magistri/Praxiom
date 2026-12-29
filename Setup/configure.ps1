@@ -16,7 +16,7 @@ $stopped = $false
 $oldBrowser = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH','Machine')
 
 function Check-Database($path) {
-    & $helper check-db $path $env:protectedSecret
+    & $helper check-db $path "$stage\secrets\encryption-key.json"
     if ($LASTEXITCODE -ne 0) { throw 'Database incompatible' }
 }
 
@@ -67,7 +67,9 @@ try {
     $step = 'Preparazione della configurazione protetta'
     if (Test-Path -LiteralPath "$root\secrets" -PathType Leaf) { throw 'Invalid secrets directory' }
     New-Item -ItemType Directory -Path "$stage\secrets",$previous -Force | Out-Null
-    Copy-Item -LiteralPath $env:protectedSecret -Destination "$stage\secrets\encryption-key.json"
+    # DPAPI LocalMachine relies on filesystem access control. Protect rollback copies too.
+    & icacls $work /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE) { throw 'Cannot secure staging directory' }
     $step = 'Estrazione del pacchetto'
     & "$PSScriptRoot\7z.exe" x "$PSScriptRoot\Service.7z" "-o$stage" -y | Out-Null
     if ($LASTEXITCODE -ne 0 -or !(Test-Path "$stage\Praxiom.App.exe")) { throw 'Package extraction failed' }
@@ -77,7 +79,9 @@ try {
     $settings = Get-Content -Raw -Encoding UTF8 $config | ConvertFrom-Json
     $settings.Authentication.AllowedUsername = $env:allowedUsername
     $settings | ConvertTo-Json -Depth 32 | Set-Content -Encoding UTF8 $config
-    if ($env:licenseFile) { Copy-Item -LiteralPath $env:licenseFile -Destination "$stage\license.dat" }
+    $step = 'Verifica del database locale e della configurazione protetta'
+    & $helper setup-stage $env:allowedUsername $stage
+    if ($LASTEXITCODE -ne 0) { throw 'Provisioning failed' }
     Copy-Item "$PSScriptRoot\backup_script.ps1","$PSScriptRoot\restore_script.ps1" $stage
 
     $step = 'Arresto del servizio precedente'
@@ -106,6 +110,24 @@ try {
             & $helper check-db "$stage\$name" '-'
             if ($LASTEXITCODE -ne 0) { throw 'Invalid local database' }
         }
+    }
+
+    if ($env:skipAutoDbRestore -eq '1') {
+        $step = 'Verifica del backup selezionato'
+        $source = (Resolve-Path -LiteralPath $env:PRAXIOM_RESTORE_SOURCE).Path
+        if ($source -eq "$root\app.db") { throw 'Choose a separate offline backup' }
+        if (Test-Path -LiteralPath "$source-journal") { throw 'Unresolved backup journal' }
+        Copy-Item -LiteralPath $source -Destination "$work\restore.db"
+        if (Test-Path -LiteralPath "$source-wal") {
+            Copy-Item -LiteralPath "$source-wal" -Destination "$work\restore.db-wal"
+        }
+        Check-Database "$work\restore.db"
+    }
+
+    if (!(Test-Path -LiteralPath "$root\secrets")) {
+        New-Item -ItemType Directory -Path "$root\secrets" | Out-Null
+        & icacls "$root\secrets" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${env:allowedUsername}:(OI)(CI)RX" | Out-Null
+        if ($LASTEXITCODE) { throw 'Cannot secure key directory' }
     }
 
     # Keep the original bytes of every affected file until service startup and restore succeed.
@@ -146,7 +168,7 @@ try {
     Wait-Ready $env:appUrl
     if ($env:skipAutoDbRestore -eq '1') {
         $step = 'Ripristino del database'
-        & "$PSScriptRoot\restore_script.ps1" -BackupPath $env:PRAXIOM_RESTORE_SOURCE
+        & "$PSScriptRoot\restore_script.ps1" -BackupPath "$work\restore.db"
         Wait-Ready $env:appUrl
     }
 

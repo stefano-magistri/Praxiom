@@ -111,7 +111,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Test release key rejection
+      - name: Test installer trust validation
         shell: pwsh
         run: ./Setup/test-release-key.ps1
 
@@ -141,8 +141,7 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          # Never embed the compatibility key in PR artifacts.
-          $env:PRAXIOM_ENCRYPTION_KEY = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          $env:PRAXIOM_QA_BUILD = '1'
           ./Setup/build-installer.bat
 
       - name: Upload installer artifact

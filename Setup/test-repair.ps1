@@ -1,4 +1,4 @@
-# Run on a working Sandbox installation with an installer built with a different disposable key.
+# Run on a working Sandbox installation with the generic installer and disposable data.
 param([Parameter(Mandatory)][string]$ExpectedSandbox,[Parameter(Mandatory)][string]$Installer)
 $ErrorActionPreference = 'Stop'
 if ($env:USERNAME -ne 'WDAGUtilityAccount' -or $env:COMPUTERNAME -ne $ExpectedSandbox) {
@@ -18,9 +18,17 @@ function Get-InstalledState {
     (Invoke-WebRequest http://localhost:5000 -UseBasicParsing -UseDefaultCredentials).StatusCode
 }
 $before = Get-InstalledState
-$process = Start-Process $Installer '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+$secret = "$root\secrets\encryption-key.json"
+$held = "$secret.$([guid]::NewGuid()).held"
+[IO.File]::Move($secret, $held)
+try {
+    $process = Start-Process $Installer '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+} finally {
+    if (Test-Path $secret) { throw "Installer replaced missing key. Original retained at $held" }
+    [IO.File]::Move($held, $secret)
+}
 if (!$process.ExitCode -or (Get-Content "$root\_setup\install.status" -Raw) -notmatch 'Verifica del database locale') {
-    throw 'Expected the incompatible installer to fail preflight'
+    throw 'Expected the missing-key repair to fail preflight'
 }
 if (Compare-Object $before (Get-InstalledState)) { throw 'Existing installation changed' }
 Write-Host 'Failed repair or upgrade preserved the installed service, settings, task and binaries.'

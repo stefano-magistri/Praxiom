@@ -89,10 +89,10 @@ if exist "%destinationFolder%" (
         )
     )
 
-    rem Keep database backups and logs; remove all other directories.
+    rem Keep protected keys, database backups and logs; remove all other directories.
     for /D %%i in ("%destinationFolder%\*") do (
         if /I not "%%~nxi"=="!dbBackupFolder!" (
-            if /I not "%%~nxi"=="logs" (
+            if /I not "%%~nxi"=="logs" if /I not "%%~nxi"=="secrets" (
                 rmdir /S /Q "%%~fi" >nul 2>nul
             )
         )

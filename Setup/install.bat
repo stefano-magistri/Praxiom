@@ -5,7 +5,6 @@ set "interactive=1"
 set "allowedUsername="
 set "appUrl=http://localhost:5000"
 set "licenseFile="
-set "protectedSecret="
 set "skipAutoDbRestore=0"
 set "scriptDir=%~dp0"
 set "logFile=%~dp0install.log"
@@ -58,17 +57,6 @@ if /I "%~1"=="--license-file" (
     shift
     goto parseArgs
 )
-if /I "%~1"=="--protected-secret" (
-    if "%~2"=="" (
-        echo Missing value for --protected-secret.
-        if "%interactive%"=="1" pause
-        exit /b 1
-    )
-    set "protectedSecret=%~2"
-    shift
-    shift
-    goto parseArgs
-)
 if /I "%~1"=="--skip-auto-db-restore" (
     set "skipAutoDbRestore=1"
     shift
@@ -82,12 +70,6 @@ exit /b 1
 if "%allowedUsername%"=="" (
     >> "%logFile%" echo [%date% %time%] ERROR: Missing required parameter --allowed-username.
     echo Missing required parameter --allowed-username.
-    if "%interactive%"=="1" pause
-    exit /b 1
-)
-if not exist "%protectedSecret%" (
-    >> "%logFile%" echo [%date% %time%] ERROR: Missing required parameter --protected-secret.
-    echo Missing required parameter --protected-secret.
     if "%interactive%"=="1" pause
     exit /b 1
 )
@@ -151,7 +133,7 @@ set "usernameToValidate=%~2"
 set "validatorExitCode=9"
 if not exist "%licenseValidatorExe%" (
     if exist "%licenseValidatorProject%" (
-        dotnet run --project "%licenseValidatorProject%" -- validate --license-file "%licenseToValidate%" --allowed-username "%usernameToValidate%" >nul 2>&1
+        dotnet run --project "%licenseValidatorProject%" -- setup-check "%usernameToValidate%" "%licenseToValidate%" >nul 2>&1
         set "validatorExitCode=!errorlevel!"
         goto validatorDone
     )
@@ -161,7 +143,7 @@ if not exist "%licenseValidatorExe%" (
     endlocal & exit /b 1
 )
 
-"%licenseValidatorExe%" validate --license-file "%licenseToValidate%" --allowed-username "%usernameToValidate%" >nul 2>&1
+"%licenseValidatorExe%" setup-check "%usernameToValidate%" "%licenseToValidate%" >nul 2>&1
 set "validatorExitCode=%errorlevel%"
 :validatorDone
 if "!validatorExitCode!"=="0" (

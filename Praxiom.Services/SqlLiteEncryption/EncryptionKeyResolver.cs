@@ -26,8 +26,18 @@ public sealed class EncryptionKeyResolver(IConfiguration configuration, string e
     /// <summary>
     /// Resolves the encryption key using the same environment rules as application startup.
     /// </summary>
-    public string Resolve()
+    public string Resolve(bool installed = false)
     {
+        if (installed)
+        {
+            var path = GetLocalKeyFilePath();
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(path), new JsonDocumentOptions { AllowDuplicateProperties = false });
+            if (!doc.RootElement.TryGetProperty(ConfigKeyName, out _) &&
+                TryReadDpapiWrappedKey(doc.RootElement, out var stored, out _))
+                return stored;
+            throw new InvalidOperationException("Installed database requires its protected encryption key.");
+        }
+
         var configuredKey = configuration[ConfigKeyName];
         if (configuredKey is not null)
             return configuredKey;
@@ -119,7 +129,8 @@ public sealed class EncryptionKeyResolver(IConfiguration configuration, string e
         {
             var protectedBytes = Convert.FromBase64String(payloadElement.GetString() ?? string.Empty);
             var unprotectedBytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.LocalMachine);
-            encryptionKey = System.Text.Encoding.UTF8.GetString(unprotectedBytes);
+            try { encryptionKey = System.Text.Encoding.UTF8.GetString(unprotectedBytes); }
+            finally { CryptographicOperations.ZeroMemory(unprotectedBytes); }
 
             if (string.IsNullOrWhiteSpace(encryptionKey))
             {

@@ -1,6 +1,6 @@
 # Offline customer register and recovery
 
-Run the generator on a trusted offline vendor workstation. The v1 package is for provisioning qualification only. The current installer and application still expect a raw DIOL1 token. Keep new packages separate from installed licences. No command here changes DPAPI storage or opens a customer database.
+Run the generator on a trusted offline vendor workstation. Supply the v1 container to Setup. Setup validates both payloads and stages the DIOL1 token and DPAPI-protected key. Vendor commands do not change installed storage.
 
 ## Custody before issuance
 
@@ -11,7 +11,9 @@ Run the generator on a trusted offline vendor workstation. The v1 package is for
 
 ## 1. Request on the target Windows computer
 
-Run elevated with the intended licensed account. The named delivery key stays on this computer.
+Prefer the installer’s **Esporta richiesta di attivazione** button. For an installed trial this is essential. It exports the signed v2 request with the existing key encrypted for the vendor and bound to that request. Use the same provision command as a new customer. A plain v1 request generates a different key and will be rejected during conversion.
+
+For a clean machine only, the standalone alternative is below. Run elevated with the intended licensed account. The named delivery key stays on this computer.
 
 ```text
 Praxiom.LicenseGenerator activation-request --allowed-username "MACHINE\user" --output activation-request.json
