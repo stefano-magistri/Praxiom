@@ -1,3 +1,4 @@
+using Praxiom.LicenseGenerator;
 using Praxiom.Services.Licensing;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,6 +7,13 @@ using Microsoft.Win32;
 
 if (args is ["check-db", var database, var secretFile])
     return DatabaseCheck.Run(database, secretFile);
+
+if (args.Length > 0 && args[0] is "activation-request" or "provision" or "verify-provisioning")
+{
+    var exitCode = ProvisioningCommands.Run(args);
+    if (exitCode == 1) PrintUsage();
+    return exitCode;
+}
 
 var command = LicenseToolCommand.Parse(args);
 if (command is null)
@@ -107,6 +115,14 @@ static void PrintUsage()
 {
     Console.WriteLine("""
                       Usage:
+                        activation-request --allowed-username "<MACHINE\user>" --output "<request.json>"
+                        provision --request "<request.json>" --request-sha256 "<verified fingerprint>"
+                          --customer-id "<UUID>" --private-key "<licence signing PEM>"
+                          --provisioning-key "<separate signing PEM>" --recovery-public-key "<vendor public PEM>"
+                          --archive-directory "<offline directory>" --output "<license.dat>"
+                        verify-provisioning --license-file "<license.dat>" --customer-id "<UUID>"
+                          --allowed-username "<MACHINE\user>" --provisioning-public-key "<trusted public PEM>"
+
                         dotnet run --project Praxiom.LicenseGenerator -- create ^
                           --machine-id "<MachineGuid>" ^
                           --allowed-username "<MACHINE\\username>" ^
