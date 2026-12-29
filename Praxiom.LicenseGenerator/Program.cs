@@ -1,8 +1,5 @@
 using Praxiom.LicenseGenerator;
 using Praxiom.Services.Licensing;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using Microsoft.Win32;
 
 if (args is ["setup-request" or "setup-check" or "setup-stage", ..])
@@ -31,13 +28,6 @@ switch (command)
         return RunCreate(create);
     case ValidateLicenseCommand validate:
         return RunValidate(validate);
-    case WriteSecretCommand writeSecret:
-        try { return RunWriteSecret(writeSecret); }
-        catch
-        {
-            Console.Error.WriteLine("Unable to protect the database key.");
-            return 11;
-        }
     default:
         PrintUsage();
         return 1;
@@ -90,30 +80,6 @@ static int RunValidate(ValidateLicenseCommand options)
     };
 }
 
-static int RunWriteSecret(WriteSecretCommand options)
-{
-    if (!OperatingSystem.IsWindows())
-    {
-        Console.Error.WriteLine("DPAPI local-machine protection is supported only on Windows.");
-        return 10;
-    }
-
-    var outputDirectory = Path.GetDirectoryName(options.SecretPath);
-    if (!string.IsNullOrWhiteSpace(outputDirectory))
-    {
-        Directory.CreateDirectory(outputDirectory);
-    }
-
-    var rawBytes = Convert.FromBase64String(Environment.GetEnvironmentVariable("PRAXIOM_SETUP_KEY") ?? "");
-    if (string.IsNullOrWhiteSpace(Encoding.UTF8.GetString(rawBytes))) return 12;
-    var protectedBytes = ProtectedData.Protect(rawBytes, null, DataProtectionScope.LocalMachine);
-    var payload = new ProtectedSecretPayload("v1", "DPAPI-LocalMachine", Convert.ToBase64String(protectedBytes));
-
-    File.WriteAllText(options.SecretPath, JsonSerializer.Serialize(payload));
-    Console.WriteLine($"Secret file written to {options.SecretPath}");
-    return 0;
-}
-
 static void PrintUsage()
 {
     Console.WriteLine("""
@@ -148,9 +114,6 @@ static void PrintUsage()
                           --allowed-username "<MACHINE\\username>" ^
                           [--machine-id "<MachineGuid>"] ^
                           [--product-name "Praxiom"]
-
-                        dotnet run --project Praxiom.LicenseGenerator -- write-secret ^
-                          --secret-file "<path-to-secret.json>"
                       """);
 }
 
@@ -178,13 +141,10 @@ internal abstract record LicenseToolCommand
         {
             "create" => CreateLicenseCommand.Parse(args[1..]),
             "validate" => ValidateLicenseCommand.Parse(args[1..]),
-            "write-secret" => WriteSecretCommand.Parse(args[1..]),
             _ => CreateLicenseCommand.Parse(args)
         };
     }
 }
-
-internal sealed record ProtectedSecretPayload(string Format, string Protection, string Payload);
 
 internal sealed record CreateLicenseCommand(
     string MachineId,
@@ -293,11 +253,4 @@ internal sealed record ValidateLicenseCommand(
         index++;
         return index < args.Length ? args[index] : null;
     }
-}
-
-internal sealed record WriteSecretCommand(string SecretPath) : LicenseToolCommand
-{
-    public new static WriteSecretCommand? Parse(string[] args) =>
-        args is ["--secret-file", var path] && !string.IsNullOrWhiteSpace(path)
-            ? new WriteSecretCommand(path) : null;
 }

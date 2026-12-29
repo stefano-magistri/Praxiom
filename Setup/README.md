@@ -45,15 +45,33 @@ In a clean disposable Windows Sandbox, run `test-service-url.ps1 -ExpectedSandbo
 
 ## Recovery and qualification
 
-Build with `Setup\build-installer.bat 2.1.2` for a numeric test version. Omitting the argument uses the app project's version. The release job derives the same number from the Git tag. Publishing checks the assembly and executable, and compilation checks the installer version. Compare the installed uninstall entry's DisplayVersion with that number.
+Build with `Setup\build-installer.bat --qa 2.1.2` for a numeric test version. Omitting the argument uses the app project's version. The release job derives the same number from the Git tag. Publishing checks the assembly and executable, and compilation checks the installer version. Compare the installed uninstall entry's DisplayVersion with that number.
 
 ### Installer trust and offline provisioning
 
-Installer builds require PowerShell 7 and Inno Setup 6. Before release supply two independently reviewed RSA SubjectPublicKeyInfo PEM files (PUBLIC KEY, at least 3072 bits) in `Setup/Trust`. Use `provisioning.pub` for signature verification and `recovery.pub` for trial escrow. Confirm fingerprints with the vendor offline before code review. Keep private keys outside the checkout. The helper embeds only the public SPKI bytes. Tagged builds fail closed without these files and reject QA mode. The original DIOL1 licence trust anchor is unchanged.
+Installer builds require .NET 10, PowerShell 7 and Inno Setup 6. Run from the repository root.
 
-Use the standard VS Code installer task with reviewed files. CI and **Build: Disposable QA Installer** use `PRAXIOM_QA_BUILD=1` and discard the generated private keys. These packages are for disposable trials only. Do not use them with customer data. For licensed qualification build in isolation with all three synthetic trust anchors and retain their private counterparts only on the offline test issuer. No database password is a build input.
+| Purpose | Command | File in `Setup/Output` |
+|---|---|---|
+| Local or PR qualification | `Setup\build-installer.bat --qa` | `PraxiomSetup-QA.exe` |
+| Generic customer build | `Setup\build-installer.bat` | `PraxiomSetup.exe` |
 
-1. For a new licensed installation, select **Esporta richiesta di attivazione**. Send the JSON privately and confirm its fingerprint separately. Keep the machine and Windows account unchanged. Obtain a single `license.dat` using the [vendor instructions](../Praxiom.LicenseGenerator/README.md). Select it in the wizard. For unattended operation use `/LICENSE="C:\\path\\license.dat"`.
+Append a numeric version if needed. The corresponding VS Code tasks are **Build: Disposable QA Installer** and **Build: Installer**. Neither prompts for a database key. The QA path generates fresh disposable trust anchors in memory and discards the private halves. **Never distribute QA installers or use them with customer data.** QA trials cannot be recovered using the production recovery key. To exercise licensed installation use a separate synthetic build and offline test issuer with three corresponding test roles.
+
+#### Production approval and release
+
+1. Obtain explicit approval before generating production keys. On the isolated vendor workstation use an approved RSA key generator to generate two independent RSA key pairs of at least 3072 bits once. Use a signing key for provisioning and an encryption key for recovery. Preserve the separate DIOL1 signing key. Keep all private keys on access-controlled encrypted offline media and verify redundant recovery backups. Never generate production private keys in a build or upload them to GitHub.
+2. Export each public half as a single SubjectPublicKeyInfo PEM (`BEGIN PUBLIC KEY`). For example, on the offline workstation use `openssl pkey -in <protected-private-key> -pubout -out <role>.pub`. Confirm the role and SHA-256 of each public DER export against the vendor record through a separate trusted channel. Test issuance, verification and recovery before approval.
+3. Review and commit only `Setup/Trust/provisioning.pub` and `Setup/Trust/recovery.pub`. A reviewer must establish provenance. Format and key-size checks alone cannot prove approval. Reject test keys or unexpected substitutions. Never replace missing keys with generated defaults.
+4. Run `pwsh -File Setup/installer-trust.ps1` and build from the reviewed commit. After release approval, use the existing numeric version tag convention. Tagged CI requires both tracked files, rejects QA mode and runs the regression gate. The build validates both anchors again, checks them in the bundled helper, and releases only `PraxiomSetup.exe`. The PR workflow uploads only `PraxiomSetup-QA.exe`. The same customer installer accepts independently issued licences.
+
+The GitHub Actions secret `PRAXIOM_ENCRYPTION_KEY` is obsolete. Its retirement requires separate approval. The old `PRAXIOM_SETUP_KEY` helper transport and historical database fingerprint gate are retired. Keep the existing development setting local to development. The publish check rejects development settings, nonempty database key settings and unexpected credential or database files. Installed instances use DPAPI. Existing databases and backup keys are unchanged.
+
+Run `pwsh -File Setup/test-installer-trust.ps1` and `pwsh -File Setup/test-restore.ps1` to check release rejection, publishing and restore-wizard behaviour.
+
+#### Installation and recovery
+
+1. For a new licensed installation, select **Esporta richiesta di attivazione**. Send the JSON privately and confirm its fingerprint separately. Keep the machine and Windows account unchanged. Obtain a single `license.dat` using the [vendor instructions](../Praxiom.LicenseGenerator/README.md). Select it in the wizard. For unattended operation use `/LICENSE="C:\path\license.dat"`.
 2. For a new trial leave the file blank. Setup generates a random key and saves its signed, vendor-encrypted recovery request inside the DPAPI-protected installation metadata. Reopen Setup after installing and export that request. Keep an independent offline copy with database backups. A request exported before trial installation cannot convert that trial. Until exported, loss of the machine can also destroy its only recovery material.
 3. To convert, use the exported trial request for first issuance. The vendor verifies the fingerprint and provisions the original key. Setup rejects an unrelated key or identity. On computer loss the vendor needs the escrow request or verified archive and a fresh replacement request. Register the original trial request before reissuing to the replacement machine.
 4. For repair leave the licence blank to retain the current token and secret. Uninstall retains the secrets directory, installed token and local backups. Never delete these to force a reinstall. A missing secret with existing data requires supervised recovery. Legacy DPAPI installations keep their original key. The historically exposed shared key remains a risk until a separately approved conversion. Do not assign a fresh key to an old database.

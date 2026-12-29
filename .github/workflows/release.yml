@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  check-release-key:
+  installer-trust:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,10 +18,13 @@ jobs:
           persist-credentials: false
       - name: Validate reviewed provisioning and recovery public keys
         shell: pwsh
-        run: ./Setup/check-release-key.ps1
+        run: |
+          git ls-files --error-unmatch Setup/Trust/provisioning.pub Setup/Trust/recovery.pub
+          if ($LASTEXITCODE) { throw 'Both reviewed public keys must be committed in the release tag.' }
+          ./Setup/installer-trust.ps1
 
   regression:
-    needs: check-release-key
+    needs: installer-trust
     uses: ./.github/workflows/ci.yml
 
   build-and-release-installer:
@@ -84,4 +87,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: Setup/Output/PraxiomSetup.exe
+          fail_on_unmatched_files: true
           generate_release_notes: true

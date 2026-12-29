@@ -34,12 +34,8 @@
     {
       "label": "Build: Disposable QA Installer",
       "type": "process",
-      "command": "powershell",
-      "args": [
-        "-NoProfile",
-        "-Command",
-        "$env:PRAXIOM_QA_BUILD = '1'; & '.\\Setup\\build-installer.bat'; exit $LASTEXITCODE"
-      ],
+      "command": ".\\Setup\\build-installer.bat",
+      "args": ["--qa"],
       "group": "build",
       "problemMatcher": "$msCompile"
     },

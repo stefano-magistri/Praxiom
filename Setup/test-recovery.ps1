@@ -23,10 +23,14 @@ try {
     Copy-Item "$dir\good.db" "$dir\bad.db"
     $file = [IO.File]::OpenWrite("$dir\bad.db")
     try { $file.SetLength(1024) } finally { $file.Dispose() }
-    $env:PRAXIOM_SETUP_KEY = [Convert]::ToBase64String([Guid]::NewGuid().ToByteArray())
-    try { & $helper write-secret --secret-file "$dir\wrong.json" }
-    finally { $env:PRAXIOM_SETUP_KEY = $null }
-    if ($LASTEXITCODE) { throw 'Could not create alternate secret' }
+    # Create a valid, unrelated DPAPI fixture entirely inside the disposable guest.
+    Add-Type -AssemblyName System.Security
+    $wrong = [Text.Encoding]::UTF8.GetBytes([Guid]::NewGuid().ToString('N'))
+    try {
+        $protected = [Security.Cryptography.ProtectedData]::Protect($wrong, $null, 'LocalMachine')
+        @{Format='v1'; Protection='DPAPI-LocalMachine'; Payload=[Convert]::ToBase64String($protected)} |
+            ConvertTo-Json | Set-Content "$dir\wrong.json" -Encoding ASCII
+    } finally { [Array]::Clear($wrong, 0, $wrong.Length) }
     & $helper check-db "$dir\good.db" "$dir\wrong.json"
     if (!$LASTEXITCODE) { throw 'Wrong key accepted' }
     $before = (Get-CimInstance Win32_Service -Filter "Name='Praxiom.App'").ProcessId
