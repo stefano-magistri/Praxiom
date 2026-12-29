@@ -5,7 +5,7 @@ param(
     [string]$Suite
 )
 $ErrorActionPreference = 'Stop'
-$expected = @{ Unit = 196; PortableIntegration = 110; Windows = 350 }
+$expected = @{ Unit = 198; PortableIntegration = 111; Windows = 354 }
 $filters = @{ Unit = 'Category=Unit'; PortableIntegration = 'Category=Integration&OS!=Windows' }
 $solution = @('test', 'Praxiom.slnx', '-c', 'Release', '--no-build')
 $work = [IO.Directory]::CreateTempSubdirectory('praxiom-results-')
@@ -68,7 +68,7 @@ try {
 if ($Suite -eq 'Windows') {
     # Check trait membership without starting any new application or browser.
     $checks = [ordered]@{
-        'Category=Integration&OS=Windows' = 2
+        'Category=Integration&OS=Windows' = 3
         'Category=E2E&OS=Windows' = 42
         'Category=E2ESmoke&Category=E2E' = 5
         '(Category!=Unit&Category!=Integration&Category!=E2E)|(Category=Unit&Category=Integration)|(Category=E2E&Category=Unit)|(Category=E2E&Category=Integration)|(Category=E2ESmoke&Category!=E2E)|(Category=Unit&OS=Windows)' = 0

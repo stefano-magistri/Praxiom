@@ -42,7 +42,7 @@ internal static class ProvisioningCommands
         if (new FileInfo(path).Length > 65536) throw new InvalidDataException();
         var bytes = File.ReadAllBytes(path);
         if (fingerprint != null && !Convert.ToHexString(SHA256.HashData(bytes)).Equals(fingerprint, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException();
+            throw new OperatorError("Activation fingerprint mismatch. Confirm the request independently.");
         return Provisioning.Parse<T>(new UTF8Encoding(false, true).GetString(bytes));
     }
 
@@ -55,7 +55,106 @@ internal static class ProvisioningCommands
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    internal static int Run(string[] args)
+    private sealed class OperatorError(string message) : Exception(message);
+
+    // Each immutable signed envelope is the register entry. Reject renamed, conflicting or unreadable records.
+    private static Dictionary<Guid, ProvisioningPayload> Register(string directory, RSA signer, RSA recovery)
+    {
+        var entries = new Dictionary<Guid, ProvisioningPayload>();
+        var ids = new HashSet<Guid>();
+        foreach (var path in Directory.EnumerateFiles(directory, "*.recovery"))
+        {
+            var entry = Read<ProvisioningPayload>(path);
+            var data = entry.Data;
+            if (Path.GetFileName(path) != $"{data.CustomerId:D}.recovery" ||
+                !entries.TryAdd(data.CustomerId, entry) || !ids.Add(data.DatabaseKeyId))
+                throw new OperatorError("Conflicting register entries. Check customer and key IDs.");
+            Provisioning.VerifyRecovery(entry, data.CustomerId, data.DatabaseKeyId, signer, recovery);
+        }
+        return entries;
+    }
+
+    private static void StoreVerified(string directory, ProvisioningPayload entry, RSA signer, RSA recovery)
+    {
+        var data = entry.Data;
+        var path = Path.Combine(directory, $"{data.CustomerId:D}.recovery");
+        Save(path, entry);
+        var persisted = Read<ProvisioningPayload>(path);
+        if (persisted != entry) throw new OperatorError("Recovery copy mismatch. Retain the original.");
+        Provisioning.VerifyRecovery(persisted, data.CustomerId, data.DatabaseKeyId, signer, recovery);
+    }
+
+    private static void Vendor(string command, Dictionary<string, string> options, Func<string, string> readPrivate)
+    {
+        var directory = options["--archive-directory"];
+        using var signer = RSA.Create();
+        if (command is "verify-recovery" or "backup-recovery")
+            ImportPublicKey(signer, options["--provisioning-public-key"]);
+        else
+            signer.ImportFromPem(readPrivate(options["--provisioning-key"]));
+        using var recovery = RSA.Create();
+        recovery.ImportFromPem(readPrivate(options["--recovery-private-key"]));
+        var entries = Register(directory, signer, recovery);
+        if (command == "verify-recovery")
+        {
+            if (entries.Count == 0) throw new OperatorError("Empty register. Check the archive directory.");
+            foreach (var (id, entry) in entries)
+                Console.WriteLine($"Verified customer {id:D}, database key ID {entry.Data.DatabaseKeyId:D}.");
+            return;
+        }
+
+        var customer = Guid.ParseExact(options["--customer-id"], "D");
+        entries.TryGetValue(customer, out var existing);
+        var keyId = command == "provision" ? Guid.Empty : Guid.ParseExact(options["--key-id"], "D");
+        if (command != "provision" && (existing is null || existing.Data.DatabaseKeyId != keyId))
+            throw new OperatorError("Customer or key ID mismatch. Check the register and offline backup.");
+        if (command == "backup-recovery")
+        {
+            var target = options["--backup-directory"];
+            var copies = Register(target, signer, recovery);
+            if (copies.ContainsKey(customer) || copies.Values.Any(e => e.Data.DatabaseKeyId == keyId))
+                throw new OperatorError("The backup already contains this customer or key ID.");
+            StoreVerified(target, existing!, signer, recovery);
+            Console.WriteLine("Encrypted recovery copy verified.");
+            return;
+        }
+
+        var output = options["--output"];
+        if (File.Exists(output) || Path.GetExtension(output).Equals(".recovery", StringComparison.OrdinalIgnoreCase))
+            throw new OperatorError("Choose a new licence output file outside the register.");
+        var request = Read<ActivationRequest>(options["--request"], options["--request-sha256"]);
+        var licensePem = readPrivate(options["--private-key"]);
+        LicenseContainer package;
+        if (command == "reissue")
+        {
+            package = Provisioning.Reissue(request, customer, keyId, licensePem, signer, recovery, existing!);
+        }
+        else
+        {
+            var backup = options["--backup-directory"];
+            using var trusted = RSA.Create();
+            ImportPublicKey(trusted, options["--recovery-public-key"]);
+            if (!trusted.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(recovery.ExportSubjectPublicKeyInfo()))
+                throw new OperatorError("Recovery key pair mismatch. Check the trusted public key.");
+            var copies = Register(backup, signer, recovery);
+            if (existing != null || copies.ContainsKey(customer))
+                throw new OperatorError("Already registered. Use reissue with the recorded key ID.");
+            if (Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)).Equals(
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(backup)), StringComparison.OrdinalIgnoreCase) ||
+                entries.Count != copies.Count || entries.Any(e => !copies.TryGetValue(e.Key, out var copy) || copy != e.Value))
+                throw new OperatorError("Use separate, matching registers. Reconcile missing backups first.");
+            var issued = Provisioning.Issue(request, customer, licensePem, signer, recovery);
+            if (entries.Values.Any(e => e.Data.DatabaseKeyId == issued.Archive.Data.DatabaseKeyId))
+                throw new OperatorError("Database key ID conflict.");
+            StoreVerified(directory, issued.Archive, signer, recovery);
+            StoreVerified(backup, issued.Archive, signer, recovery);
+            package = issued.Container;
+        }
+        Save(output, package);
+        Console.WriteLine($"Licence written for customer {customer:D}, database key ID {package.License.DatabaseKeyId:D}.");
+    }
+
+    internal static int Run(string[] args, Func<string, string>? readPrivate = null)
     {
         try
         {
@@ -88,24 +187,12 @@ internal static class ProvisioningCommands
                     Console.WriteLine($"Verify this activation request SHA-256 with the issuer: {fingerprint}");
                     return 0;
                 }
-                case "provision" when options.Count == 8:
-                {
-                    var customerId = Guid.ParseExact(options["--customer-id"], "D");
-                    var request = Read<ActivationRequest>(options["--request"], options["--request-sha256"]);
-                    var archive = Path.Combine(options["--archive-directory"], $"{customerId:D}.recovery");
-                    var output = options["--output"];
-                    if (File.Exists(output) || File.Exists(archive)) throw new IOException();
-                    using var signer = RSA.Create();
-                    signer.ImportFromPem(File.ReadAllText(options["--provisioning-key"]));
-                    using var recovery = RSA.Create();
-                    ImportPublicKey(recovery, options["--recovery-public-key"]);
-                    var issued = Provisioning.Issue(request, customerId, File.ReadAllText(options["--private-key"]), signer, recovery);
-                    // Recovery custody precedes distribution. Never overwrite either file on retry.
-                    Save(archive, issued.Archive);
-                    Save(output, issued.Container);
-                    Console.WriteLine("New customer provisioned. Retain the offline recovery archive.");
+                case "provision" when options.Count == 10:
+                case "reissue" when options.Count == 9:
+                case "verify-recovery" when options.Count == 3:
+                case "backup-recovery" when options.Count == 6:
+                    Vendor(args[0], options, readPrivate ?? File.ReadAllText);
                     return 0;
-                }
                 case "verify-provisioning" when options.Count == 4 && OperatingSystem.IsWindows():
                 {
                     var container = Read<LicenseContainer>(options["--license-file"]);
@@ -123,9 +210,17 @@ internal static class ProvisioningCommands
                 default: return 1;
             }
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            Console.Error.WriteLine("Provisioning failed. Check inputs, permissions and existing output files.");
+            Console.Error.WriteLine(error switch
+            {
+                OperatorError known => known.Message,
+                CryptographicException => "Authentication or decryption failed. Verify keys, recipient and signed files.",
+                System.Text.Json.JsonException or InvalidDataException or FormatException => "Invalid document, UUID or key format.",
+                UnauthorizedAccessException => "Access denied. Check elevation and file permissions.",
+                IOException => "File operation failed. Keep existing archives, check paths and verify both copies before retrying.",
+                _ => "Provisioning failed. Check command options and key access."
+            });
             return 20;
         }
     }
