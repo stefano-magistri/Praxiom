@@ -8,6 +8,11 @@ if not "%~2"=="" (
 )
 
 set "scriptDir=%~dp0"
+if /I "%GITHUB_REF:~0,10%"=="refs/tags/" set "PRAXIOM_OFFICIAL_RELEASE=1"
+if "%PRAXIOM_OFFICIAL_RELEASE%"=="1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%check-release-key.ps1"
+    if errorlevel 1 exit /b 1
+)
 for %%I in ("%scriptDir%..") do set "repoDir=%%~fI"
 set "publishScript=%repoDir%\Praxiom.App\publish.bat"
 set "licenseToolProject=%repoDir%\Praxiom.LicenseGenerator\Praxiom.LicenseGenerator.csproj"
@@ -53,6 +58,10 @@ if /I "%iscc%"=="ISCC.exe" (
     )
 )
 
+rem Never pass the installer key down to MSBuild, publish tools or 7-Zip.
+setlocal
+set "PRAXIOM_ENCRYPTION_KEY="
+set "PRAXIOM_SETUP_KEY="
 call "%publishScript%" "%appVersion%"
 if errorlevel 1 (
     echo Publish failed. Installer was not created.
@@ -66,6 +75,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
+endlocal
 if not exist "%validatorExe%" (
     echo License validator publish completed but executable was not found: "%validatorExe%"
     exit /b 1

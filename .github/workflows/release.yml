@@ -9,7 +9,21 @@ permissions:
   contents: read
 
 jobs:
+  check-release-key:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require the compatible release database key
+        shell: pwsh
+        env:
+          PRAXIOM_ENCRYPTION_KEY: ${{ secrets.PRAXIOM_ENCRYPTION_KEY }}
+        run: ./Setup/check-release-key.ps1
+
   regression:
+    needs: check-release-key
     uses: ./.github/workflows/ci.yml
 
   build-and-release-installer:
@@ -64,6 +78,9 @@ jobs:
 
       - name: Build installer
         shell: cmd
+        env:
+          PRAXIOM_OFFICIAL_RELEASE: '1'
+          PRAXIOM_ENCRYPTION_KEY: ${{ secrets.PRAXIOM_ENCRYPTION_KEY }}
         run: Setup\build-installer.bat %APP_VERSION%
 
       - name: Create GitHub Release
