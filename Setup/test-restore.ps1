@@ -35,7 +35,7 @@ end;
 '@
     foreach ($name in 'ResetRestoreSelection','HasValidatedLicense','InitializeWizard','GetMachineId',
             'GetAllowedUsername','ShouldRestoreDatabase','GetRestoreBackupPath','NextButtonClick',
-            'ShouldSkipPage','GetInstallParams') {
+            'ShouldSkipPage','GetConfiguredUrl','GetInstallParams') {
         $routine = [regex]::Match($source, "(?ms)^(function|procedure) $name\b(?![^\r\n]*forward;).*?^end;")
         if (!$routine.Success) { throw "Missing wizard routine $name" }
         $script += "`r`n" + $routine.Value.Replace('procedure InitializeWizard;', 'procedure BuildPages;')
@@ -61,6 +61,8 @@ end;
 procedure InitializeWizard;
 begin
   BuildPages;
+  Check(GetConfiguredUrl('') = 'http://localhost:5001', 'Requested shortcut and launch URL');
+  Check(Pos('--app-url ' + AddQuotes(GetConfiguredUrl('')), GetInstallParams('')) > 0, 'Service URL');
   LicenseMachineIdEdit.Text := 'test-machine';
   LicenseAllowedUserEdit.Text := 'test-user';
   Check(NextButtonClick(LicensePage.ID), 'Trial');
@@ -99,7 +101,7 @@ end;
     Set-Content "$temp\check.iss" $script -Encoding UTF8
     & $compiler /Q "$temp\check.iss"
     if ($LASTEXITCODE) { throw 'Test compilation failed' }
-    Start-Process "$temp\CheckRestore.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+    Start-Process "$temp\CheckRestore.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PORT=5001' -Wait
     $result = Get-Content "$temp\result.txt"
     if ($result -ne 'PASS') { throw "Wizard regression: $result" }
     Write-Host 'Restore wizard and automatic preservation decisions passed.'

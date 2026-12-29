@@ -62,7 +62,7 @@ Name: "{autodesktop}\Praxiom Web"; Filename: "{code:GetConfiguredUrl}"; IconFile
 [Code]
 const
   ExistingInstallUninstallRegKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A53D1775-E8B2-4E8D-9FB3-52312AA1E7A4}_is1';
-  DefaultServiceUrl = 'http://localhost:5000';
+  DefaultServicePort = '5000';
 
 var
   LicensePage: TInputFileWizardPage;
@@ -308,21 +308,26 @@ begin
   end;
 end;
 
+function GetConfiguredUrl(Value: string): string;
+var
+  Port: Integer;
+begin
+  Port := StrToIntDef(ExpandConstant('{param:PORT|' + DefaultServicePort + '}'), 0);
+  if (Port < 1) or (Port > 65535) then
+    RaiseException('Porta del servizio non valida.');
+  Result := 'http://localhost:' + IntToStr(Port);
+end;
+
 function GetInstallParams(Value: string): string;
 begin
   Result :=
     '--silent --allowed-username ' + AddQuotes(GetAllowedUsername('')) +
-    ' --app-url ' + AddQuotes(DefaultServiceUrl);
+    ' --app-url ' + AddQuotes(GetConfiguredUrl(''));
   if Trim(LicensePage.Values[0]) <> '' then
     Result := Result + ' --license-file ' + AddQuotes(LicensePage.Values[0]);
   Result := Result + ' --protected-secret ' + AddQuotes(ExpandConstant('{tmp}\protected.json'));
   if ShouldRestoreDatabase() then
     Result := Result + ' --skip-auto-db-restore';
-end;
-
-function GetConfiguredUrl(Value: string): string;
-begin
-  Result := DefaultServiceUrl;
 end;
 
 function ShouldOpenInstalledApplication(): Boolean;

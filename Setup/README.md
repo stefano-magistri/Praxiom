@@ -37,6 +37,12 @@ Run `Output\PraxiomSetup.exe` in a disposable Sandbox. Use a test backup and a l
 5. Reinstall without a licence, then reinstall with a valid licence and choose **No**. After each run verify the record, local backups and scheduled online backup task remain available. Check `_setup\install.log` for `skipAutoDbRestore=0`.
 6. Reinstall with a valid destination licence and choose an encrypted test backup from another machine using the same encryption key. Verify the restore activity message, successful result, source records, pre-restore snapshot and running service. Confirm the login flow still works.
 
+## Service URL
+
+Setup uses `http://localhost:5000` by default. Use `PraxiomSetup.exe /PORT=5001` to request another local port, including on reinstall or upgrade. Repeat the option to retain a nondefault port. The service, web shortcuts and finish-page link use the same endpoint. If configuration fails, Setup restores the previous service command line and checks the original endpoint when the service was running.
+
+In a clean disposable Windows Sandbox, run `test-service-url.ps1 -ExpectedSandbox $env:COMPUTERNAME -Installer C:\Lab\current.exe -Upgrade C:\Lab\newer.exe` with two versions built using the same disposable key. The test requires free ports 5000 and 5001. It leaves the recovered service running on 5001 for inspection.
+
 ## Recovery and qualification
 
 Build with `Setup\build-installer.bat 2.1.2` for a numeric test version. Omitting the argument uses the app project's version. The release job derives the same number from the Git tag. Publishing checks the assembly and executable, and compilation checks the installer version. Compare the installed uninstall entry's DisplayVersion with that number.

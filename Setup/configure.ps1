@@ -11,6 +11,7 @@ $previous = "$work\previous"
 $changed = [Collections.Generic.List[string]]::new()
 $keep = $false
 $created = $false
+$reconfigured = $false
 $stopped = $false
 $oldBrowser = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH','Machine')
 
@@ -27,15 +28,39 @@ function Stop-InstalledService {
     if ($worker -and !$worker.WaitForExit(60000)) { throw 'Service process still active.' }
 }
 
-function Wait-Ready {
+function Set-ServiceCommand([string]$command) {
+    $instance = Get-CimInstance Win32_Service -Filter "Name='$service'"
+    $result = Invoke-CimMethod -InputObject $instance -MethodName Change -Arguments @{ PathName = $command }
+    if ($result.ReturnValue -ne 0) { throw "Service configuration failed ($($result.ReturnValue))" }
+}
+
+function Wait-Ready([uri]$endpoint) {
+    $addresses = [Net.Dns]::GetHostAddresses($endpoint.DnsSafeHost).IPAddressToString
     $limit = [DateTime]::UtcNow.AddSeconds(60)
     do {
         $process = Get-CimInstance Win32_Service -Filter "Name='$service'"
         if (!$process.ProcessId) { break }
-        if (Get-NetTCPConnection -State Listen -OwningProcess $process.ProcessId -ErrorAction SilentlyContinue) { return }
+        $listeners = Get-NetTCPConnection -State Listen -LocalPort $endpoint.Port -OwningProcess $process.ProcessId -ErrorAction SilentlyContinue
+        if ($listeners | Where-Object { $_.LocalAddress -in $addresses -or $_.LocalAddress -in '0.0.0.0','::' }) {
+            # Probe the requested scheme and host without sending credentials or following redirects.
+            $request = [Net.HttpWebRequest]::Create($endpoint)
+            $request.Proxy = $null
+            $request.AllowAutoRedirect = $false
+            $request.Timeout = 3000
+            $response = $null
+            try { $response = $request.GetResponse() }
+            catch [Net.WebException] { $response = $_.Exception.Response }
+            if ($response) {
+                $code = [int]$response.StatusCode
+                $response.Dispose()
+                $current = Get-CimInstance Win32_Service -Filter "Name='$service'"
+                if ($current.State -eq 'Running' -and $current.ProcessId -eq $process.ProcessId -and
+                    ($code -in 200,301,302,307,308,401,403)) { return }
+            }
+        }
         Start-Sleep -Milliseconds 300
     } while ([DateTime]::UtcNow -lt $limit)
-    throw 'Service not listening'
+    throw 'Service did not become ready at the requested URL.'
 }
 
 try {
@@ -56,8 +81,12 @@ try {
     Copy-Item "$PSScriptRoot\backup_script.ps1","$PSScriptRoot\restore_script.ps1" $stage
 
     $step = 'Arresto del servizio precedente'
-    $old = Get-Service $service -ErrorAction SilentlyContinue
-    if ($old -and $old.Status -ne 'Stopped') {
+    $old = Get-CimInstance Win32_Service -Filter "Name='$service'"
+    if ($old -and $old.State -ne 'Stopped') {
+        if ($old.PathName -notmatch '\s--urls(?:\s+|=)"?(https?://[^"\s]+)') {
+            throw 'Cannot identify the existing service URL for rollback.'
+        }
+        $oldUrl = [uri]$Matches[1]
         $stopped = $true
         Stop-InstalledService
     }
@@ -103,16 +132,22 @@ try {
     if ($LASTEXITCODE -ne 0) { Write-Warning 'Chromium installation failed' }
 
     $step = 'Creazione del servizio'
+    $command = '"{0}\Praxiom.App.exe" --urls "{1}"' -f $root,$env:appUrl
     if (!$old) {
-        New-Service -Name $service -DisplayName 'Praxiom App' -StartupType Automatic -Description 'Praxiom medical management application' -BinaryPathName ('"{0}\Praxiom.App.exe" --urls "{1}"' -f $root,$env:appUrl) | Out-Null
+        New-Service -Name $service -DisplayName 'Praxiom App' -StartupType Automatic -Description 'Praxiom medical management application' -BinaryPathName $command | Out-Null
         $created = $true
+    } elseif ($old.PathName -cne $command) {
+        $step = 'Aggiornamento del servizio'
+        Set-ServiceCommand $command
+        $reconfigured = $true
     }
     $step = 'Avvio del servizio'
     Start-Service $service
-    Wait-Ready
+    Wait-Ready $env:appUrl
     if ($env:skipAutoDbRestore -eq '1') {
         $step = 'Ripristino del database'
         & "$PSScriptRoot\restore_script.ps1" -BackupPath $env:PRAXIOM_RESTORE_SOURCE
+        Wait-Ready $env:appUrl
     }
 
     $step = 'Registrazione del backup pianificato'
@@ -128,6 +163,7 @@ try {
     try {
         if ($changed.Count) {
             if (Get-Service $service -ErrorAction SilentlyContinue) { Stop-InstalledService }
+            if ($reconfigured) { Set-ServiceCommand $old.PathName }
             if ($created) {
                 & sc.exe delete $service
                 if ($LASTEXITCODE -ne 0) { throw 'Service cleanup failed' }
@@ -138,7 +174,7 @@ try {
             }
             [Environment]::SetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH',$oldBrowser,'Machine')
         }
-        if ($stopped) { Start-Service $service; Wait-Ready }
+        if ($stopped) { Start-Service $service; Wait-Ready $oldUrl }
     } catch {
         $keep = $true
         $message += " - Recupero manuale necessario: $previous"
