@@ -77,7 +77,31 @@ internal static class Provisioning
 
     // New customers only. A renewal or reissue must never call this method to replace an existing key.
     public static (LicenseContainer Container, ProvisioningPayload Archive) Issue(ActivationRequest request,
-        Guid customerId, string licensePrivatePem, RSA signer, RSA recovery)
+        Guid customerId, string licensePrivatePem, RSA signer, RSA recovery) =>
+        Package(request, customerId, licensePrivatePem, signer, recovery, null, Guid.NewGuid());
+
+    public static LicenseContainer Reissue(ActivationRequest request, Guid customerId, Guid keyId,
+        string licensePrivatePem, RSA signer, RSA recovery, ProvisioningPayload archive) =>
+        Package(request, customerId, licensePrivatePem, signer, recovery, archive, keyId).Container;
+
+    private static byte[] Recover(ProvisioningPayload archive, Guid customerId, Guid keyId, RSA signer, RSA recovery)
+    {
+        var data = archive.Data;
+        Verify(signer, "Praxiom.Provisioning", data, archive.Signature);
+        Require(data.Version == 1 && data.Purpose == Recovery && data.Algorithm == Algorithm &&
+                customerId != Guid.Empty && data.CustomerId == customerId &&
+                keyId != Guid.Empty && data.DatabaseKeyId == keyId && data.RequestId != Guid.Empty &&
+                data.RecipientKeyId == Id(recovery) && recovery.KeySize >= 3072 && Id(signer) != Id(recovery));
+        return Unwrap(data, recovery);
+    }
+
+    public static void VerifyRecovery(ProvisioningPayload archive, Guid customerId, Guid keyId, RSA signer, RSA recovery)
+    {
+        CryptographicOperations.ZeroMemory(Recover(archive, customerId, keyId, signer, recovery));
+    }
+
+    private static (LicenseContainer Container, ProvisioningPayload Archive) Package(ActivationRequest request,
+        Guid customerId, string licensePrivatePem, RSA signer, RSA recovery, ProvisioningPayload? archive, Guid keyId)
     {
         var data = request.Data;
         Require(data.Version == 1 && data.RequestId != Guid.Empty && customerId != Guid.Empty &&
@@ -92,10 +116,10 @@ internal static class Provisioning
         issuer.ImportFromPem(licensePrivatePem);
         Require(signer.KeySize >= 3072 && recovery.KeySize >= 3072 &&
                 new[] { Id(issuer), Id(signer), Id(recipient), Id(recovery) }.Distinct().Count() == 4);
-        var keyId = Guid.NewGuid();
         var license = new SignedLicense(1, customerId, keyId, LocalLicenseToken.CreateSignedLicense(
             new LicensePayload(LocalLicenseDefaults.ProductName, data.MachineId, data.AllowedUsername), licensePrivatePem));
-        var key = RandomNumberGenerator.GetBytes(32);
+        var key = archive is null ? RandomNumberGenerator.GetBytes(32) :
+            Recover(archive, customerId, keyId, signer, recovery);
         try
         {
             ProvisioningPayload Wrap(RSA target, string purpose)
@@ -106,7 +130,14 @@ internal static class Provisioning
                 return new(envelope, Sign(signer, "Praxiom.Provisioning", envelope));
             }
 
-            return (new LicenseContainer(1, license, Wrap(recipient, Delivery)), Wrap(recovery, Recovery));
+            if (archive is null)
+            {
+                archive = Wrap(recovery, Recovery);
+                var check = Recover(archive, customerId, keyId, signer, recovery);
+                try { Require(CryptographicOperations.FixedTimeEquals(check, key)); }
+                finally { CryptographicOperations.ZeroMemory(check); }
+            }
+            return (new LicenseContainer(1, license, Wrap(recipient, Delivery)), archive);
         }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
@@ -133,6 +164,11 @@ internal static class Provisioning
         Require(LocalLicenseValidator.ValidateToken(license.Token, LocalLicenseDefaults.ProductName,
             machine, user, licensePublicPem).IsValid);
 
+        return Unwrap(data, recipient);
+    }
+
+    private static byte[] Unwrap(KeyEnvelope data, RSA recipient)
+    {
         var key = recipient.Decrypt(Decode(data.Ciphertext), RSAEncryptionPadding.OaepSHA256);
         if (key.Length == 32) return key;
         CryptographicOperations.ZeroMemory(key);

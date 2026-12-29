@@ -172,30 +172,172 @@ public sealed class ProvisioningTests(ProvisioningKeys keys) : IClassFixture<Pro
                 File.WriteAllText(path, contents);
                 return path;
             }
+            var backup = dir.CreateSubdirectory("backup").FullName;
+            string ReadPrivate(string name) => (name switch
+            {
+                "license" => keys.License,
+                "signer" => keys.Signer,
+                "recovery" => keys.Recovery,
+                _ => throw new InvalidOperationException()
+            }).ExportPkcs8PrivateKeyPem();
+            int Run(params string[] command) => ProvisioningCommands.Run(command, ReadPrivate);
             var request = FileIn("request.json", Provisioning.Serialize(Request()));
             var output = Path.Combine(dir.FullName, "license.dat");
             var archive = Path.Combine(dir.FullName, $"{customer:D}.recovery");
             string[] args = ["provision", "--customer-id", customer.ToString("D"), "--request", request,
-                "--private-key", FileIn("test.pem", keys.License.ExportPkcs8PrivateKeyPem()),
-                "--provisioning-key", FileIn("signer.pem", keys.Signer.ExportPkcs8PrivateKeyPem()),
+                "--private-key", "license",
+                "--provisioning-key", "signer",
+                "--backup-directory", backup, "--recovery-private-key", "recovery",
                 "--recovery-public-key", FileIn("recovery.pem", keys.Recovery.ExportSubjectPublicKeyInfoPem()),
                 "--archive-directory", dir.FullName, "--output", output, "--request-sha256", "incorrect"];
-            Assert.NotEqual(0, ProvisioningCommands.Run(args));
+            Assert.NotEqual(0, Run(args));
             Assert.False(File.Exists(output));
             Assert.False(File.Exists(archive));
             args[^1] = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(request)));
             var recoveryPath = args[Array.IndexOf(args, "--recovery-public-key") + 1];
-            File.WriteAllText(recoveryPath, keys.Recovery.ExportPkcs8PrivateKeyPem());
-            Assert.NotEqual(0, ProvisioningCommands.Run(args));
+            File.WriteAllText(recoveryPath, "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----");
+            Assert.NotEqual(0, Run(args));
             Assert.False(File.Exists(archive));
             File.WriteAllText(recoveryPath, keys.Recovery.ExportSubjectPublicKeyInfoPem());
-            Assert.Equal(0, ProvisioningCommands.Run(args));
+            args[Array.IndexOf(args, "--recovery-private-key") + 1] = "signer";
+            Assert.NotEqual(0, Run(args));
+            Assert.False(File.Exists(output));
+            Assert.False(File.Exists(archive));
+            args[Array.IndexOf(args, "--recovery-private-key") + 1] = "recovery";
+            Assert.Equal(0, Run(args));
             CryptographicOperations.ZeroMemory(Open(Provisioning.Parse<LicenseContainer>(File.ReadAllText(output))));
             var original = File.ReadAllBytes(archive);
             File.Delete(output);
-            Assert.NotEqual(0, ProvisioningCommands.Run(args));
+            Assert.NotEqual(0, Run(args));
             Assert.Equal(original, File.ReadAllBytes(archive));
             Assert.False(File.Exists(output));
+            var copy = Path.Combine(backup, Path.GetFileName(archive));
+            Assert.Equal(original, File.ReadAllBytes(copy));
+            var id = Provisioning.Parse<ProvisioningPayload>(File.ReadAllText(copy)).Data.DatabaseKeyId;
+            var signer = FileIn("public.pem", keys.Signer.ExportSubjectPublicKeyInfoPem());
+            string[] verify = ["verify-recovery", "--provisioning-public-key", signer,
+                "--recovery-private-key", "recovery", "--archive-directory", backup];
+            Assert.Equal(0, Run(verify));
+            File.Delete(archive);
+            Assert.NotEqual(0, Run(args));
+            Assert.False(File.Exists(output));
+            Assert.Equal(0, Run(["backup-recovery", ..verify.Skip(1), "--customer-id", customer.ToString(),
+                "--key-id", id.ToString(), "--backup-directory", dir.FullName]));
+            Assert.Equal(original, File.ReadAllBytes(archive));
+            File.WriteAllText(copy, "{");
+            Assert.NotEqual(0, Run(verify));
+            File.WriteAllBytes(copy, original);
+            var newRequest = FileIn("replacement.json", Provisioning.Serialize(Request("newuser")));
+            string[] reissue = ["reissue", "--archive-directory", backup, "--customer-id", customer.ToString(),
+                "--key-id", id.ToString(), "--private-key", "license", "--provisioning-key", "signer",
+                "--recovery-private-key", "recovery", "--output", output, "--request", newRequest,
+                "--request-sha256", Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(newRequest)))];
+            Assert.Equal(0, Run(reissue));
+            var replacement = Provisioning.Parse<LicenseContainer>(File.ReadAllText(output));
+            Assert.Equal(id, replacement.License.DatabaseKeyId);
+            CryptographicOperations.ZeroMemory(Open(replacement, user: "newuser"));
+            Assert.Equal(original, File.ReadAllBytes(copy));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact, Trait("Category", "Unit")]
+    public void RecoveryRequiresAuthenticatedMatchingArchiveAndPrivateKey()
+    {
+        var (container, archive) = Issue();
+        var id = container.License.DatabaseKeyId;
+        void Reject(ProvisioningPayload record, RSA? key = null) =>
+            Assert.Throws<CryptographicException>(() =>
+                Provisioning.VerifyRecovery(record, customer, id, keys.Signer, key ?? keys.Recovery));
+
+        Provisioning.VerifyRecovery(archive, customer, id, keys.Signer, keys.Recovery);
+        Reject(archive, keys.Machine);
+        Reject(container.Provisioning, keys.Machine);
+        Reject(archive with { Signature = container.Provisioning.Signature });
+        Reject(archive with { Data = archive.Data with { Ciphertext = container.Provisioning.Data.Ciphertext } });
+        Reject(archive with { Data = archive.Data with { LicenseDigest = "tampered" } });
+        Reject(Issue().Archive);
+        Assert.Throws<CryptographicException>(() =>
+            Provisioning.VerifyRecovery(archive, Guid.NewGuid(), id, keys.Signer, keys.Recovery));
+    }
+
+    [Fact, Trait("Category", "Unit")]
+    public void ReplacementPreservesOriginalKeyAndRejectsPriorMachineAndConflictingId()
+    {
+        var (container, archive) = Issue();
+        using var recipient = RSA.Create(3072);
+        var request = Provisioning.Request(Guid.NewGuid(), "replacement", User, recipient);
+        LicenseContainer Renew(Guid id) => Provisioning.Reissue(request, customer, id,
+            keys.License.ExportPkcs8PrivateKeyPem(), keys.Signer, keys.Recovery, archive);
+        Assert.Throws<CryptographicException>(() => Renew(Guid.NewGuid()));
+        var renewed = Renew(container.License.DatabaseKeyId);
+        Assert.Equal(container.License.DatabaseKeyId, renewed.License.DatabaseKeyId);
+        Assert.Equal(customer, renewed.License.CustomerId);
+        Assert.Throws<CryptographicException>(() => Open(renewed, recipient));
+        Assert.Throws<CryptographicException>(() => Open(renewed, keys.Machine, "replacement"));
+        var original = Open(container);
+        var recovered = Open(renewed, recipient, "replacement");
+        try { Assert.True(CryptographicOperations.FixedTimeEquals(original, recovered)); }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(original);
+            CryptographicOperations.ZeroMemory(recovered);
+        }
+    }
+
+    private static void Database(string path, byte[] key, bool create)
+    {
+        Span<byte> password = stackalloc byte[44];
+        try
+        {
+            SQLitePCL.Batteries_V2.Init();
+            using var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            {
+                DataSource = path,
+                Pooling = false,
+                Mode = create ? Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate : Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly
+            }.ToString());
+            connection.Open();
+            System.Buffers.Text.Base64.EncodeToUtf8(key, password, out _, out var count);
+            Assert.Equal(0, SQLitePCL.raw.sqlite3_key(connection.Handle!, password[..count]));
+            using var command = connection.CreateCommand();
+            if (create)
+            {
+                command.CommandText = "CREATE TABLE Sample(Value TEXT); INSERT INTO Sample VALUES('synthetic');";
+                command.ExecuteNonQuery();
+            }
+            command.CommandText = "PRAGMA integrity_check";
+            Assert.Equal("ok", command.ExecuteScalar());
+            command.CommandText = "SELECT Value FROM Sample";
+            Assert.Equal("synthetic", command.ExecuteScalar());
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+            CryptographicOperations.ZeroMemory(password);
+        }
+    }
+
+    [Fact, Trait("Category", "Integration")]
+    public void ReplacementReadsExistingSqlCipherDatabaseAfterOriginalKeyIsLost()
+    {
+        var dir = Directory.CreateTempSubdirectory("Praxiom-Recover-");
+        try
+        {
+            var db = Path.Combine(dir.FullName, "sample.db");
+            ProvisioningPayload archive;
+            using (var lost = RSA.Create(3072))
+            {
+                var request = Provisioning.Request(Guid.NewGuid(), Machine, User, lost);
+                var issued = Provisioning.Issue(request, customer, keys.License.ExportPkcs8PrivateKeyPem(), keys.Signer, keys.Recovery);
+                Database(db, Open(issued.Container, lost), true);
+                archive = Provisioning.Parse<ProvisioningPayload>(Provisioning.Serialize(issued.Archive));
+            }
+
+            Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(() => Database(db, RandomNumberGenerator.GetBytes(32), false));
+            var renewed = Provisioning.Reissue(Provisioning.Request(Guid.NewGuid(), "replacement", User, keys.Machine),
+                customer, archive.Data.DatabaseKeyId, keys.License.ExportPkcs8PrivateKeyPem(), keys.Signer, keys.Recovery, archive);
+            Database(db, Open(renewed, keys.Machine, "replacement"), false);
         }
         finally { dir.Delete(true); }
     }
@@ -221,6 +363,103 @@ public sealed class ProvisioningTests(ProvisioningKeys keys) : IClassFixture<Pro
             CryptographicOperations.ZeroMemory(Open(issued.Container, receiver));
         }
         finally { created.Delete(); }
+    }
+
+    // Optional two-environment qualification. The source can run in an isolated Windows
+    // container with only the public request and the synthetic exchange directory mounted.
+    [WindowsFact, Trait("Category", "Integration"), Trait("OS", "Windows")]
+    public void WindowsReplacementRecoversAfterSourceCngKeyDeletion()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        using var identity = WindowsIdentity.GetCurrent();
+        var machineScope = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        var mode = Environment.GetEnvironmentVariable("PRAXIOM_RECOVERY_QUALIFICATION");
+        if (mode == "source")
+        {
+            Assert.True(machineScope);
+            Produce(@"C:\exchange");
+            return;
+        }
+
+        var dir = Directory.CreateTempSubdirectory("Praxiom-Exchange-");
+        try
+        {
+            var id = Guid.NewGuid();
+            using var key = ProvisioningCommands.CreateDeliveryKey(id, machineScope);
+            try
+            {
+                using var rsa = new RSACng(key);
+                var request = Provisioning.Request(id, Environment.MachineName, User, rsa);
+                File.WriteAllText(Path.Combine(dir.FullName, "request.json"), Provisioning.Serialize(request));
+                if (mode == "container")
+                {
+                    Assert.True(machineScope);
+                    var start = new System.Diagnostics.ProcessStartInfo("docker")
+                    {
+                        UseShellExecute = false,
+                        ArgumentList =
+                        {
+                            "run", "--rm", "--network", "none", "--user", "ContainerAdministrator",
+                            "-e", "PRAXIOM_RECOVERY_QUALIFICATION=source",
+                            "-v", $@"{dir.FullName}:C:\exchange",
+                            "-v", $@"{Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)}:C:\tests:ro",
+                            "mcr.microsoft.com/dotnet/sdk:10.0-nanoserver-ltsc2025",
+                            "dotnet", "vstest", @"C:\tests\Praxiom.Services.Tests.dll",
+                            "--Tests:" + nameof(WindowsReplacementRecoversAfterSourceCngKeyDeletion)
+                        }
+                    };
+                    using var process = System.Diagnostics.Process.Start(start)!;
+                    process.WaitForExit();
+                    Assert.Equal(0, process.ExitCode);
+                }
+                else Produce(dir.FullName);
+
+                string Read(string file) => File.ReadAllText(Path.Combine(dir.FullName, file));
+                using var signer = RSA.Create();
+                signer.ImportFromPem(Read("signer.pub"));
+                var package = Provisioning.Parse<LicenseContainer>(Read("license.dat"));
+                var secret = Provisioning.Open(package, Guid.Parse(Read("customer.id")), Environment.MachineName,
+                    User, Read("issuer.pub"), signer, rsa);
+                Database(Path.Combine(dir.FullName, "sample.db"), secret, false);
+            }
+            finally { key.Delete(); }
+        }
+        finally { dir.Delete(true); }
+
+        [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+        void Produce(string folder)
+        {
+            var id = Guid.NewGuid();
+            var db = Path.Combine(folder, "sample.db");
+            var pem = keys.License.ExportPkcs8PrivateKeyPem();
+            var replacement = Provisioning.Parse<ActivationRequest>(File.ReadAllText(Path.Combine(folder, "request.json")));
+            var source = mode == "source" ? Environment.MachineName : Machine;
+            Assert.NotEqual(source.ToUpperInvariant(), replacement.Data.MachineId.ToUpperInvariant());
+            ProvisioningPayload archive;
+            using (var original = ProvisioningCommands.CreateDeliveryKey(id, machineScope))
+            {
+                try
+                {
+                    using var recipient = new RSACng(original);
+                    var request = Provisioning.Request(id, source, User, recipient);
+                    var issued = Provisioning.Issue(request, customer, pem, keys.Signer, keys.Recovery);
+                    Database(db, Open(issued.Container, recipient, source), true);
+                    archive = issued.Archive;
+                }
+                finally { original.Delete(); }
+            }
+            Assert.Throws<CryptographicException>(() =>
+            {
+                if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+                using var missing = ProvisioningCommands.OpenDeliveryKey(id, machineScope);
+            });
+            var renewed = Provisioning.Reissue(replacement, customer, archive.Data.DatabaseKeyId,
+                pem, keys.Signer, keys.Recovery, archive);
+            File.WriteAllText(Path.Combine(folder, "customer.id"), customer.ToString());
+            File.WriteAllText(Path.Combine(folder, "issuer.pub"), keys.License.ExportSubjectPublicKeyInfoPem());
+            File.WriteAllText(Path.Combine(folder, "signer.pub"), keys.Signer.ExportSubjectPublicKeyInfoPem());
+            File.WriteAllText(Path.Combine(folder, "license.dat"), Provisioning.Serialize(renewed));
+        }
     }
 
     private sealed class WindowsFactAttribute : FactAttribute

@@ -8,7 +8,7 @@ using Microsoft.Win32;
 if (args is ["check-db", var database, var secretFile])
     return DatabaseCheck.Run(database, secretFile);
 
-if (args.Length > 0 && args[0] is "activation-request" or "provision" or "verify-provisioning")
+if (args.Length > 0 && args[0] is "activation-request" or "provision" or "reissue" or "verify-recovery" or "backup-recovery" or "verify-provisioning")
 {
     var exitCode = ProvisioningCommands.Run(args);
     if (exitCode == 1) PrintUsage();
@@ -119,7 +119,17 @@ static void PrintUsage()
                         provision --request "<request.json>" --request-sha256 "<verified fingerprint>"
                           --customer-id "<UUID>" --private-key "<licence signing PEM>"
                           --provisioning-key "<separate signing PEM>" --recovery-public-key "<vendor public PEM>"
-                          --archive-directory "<offline directory>" --output "<license.dat>"
+                          --recovery-private-key "<recovery PEM>" --archive-directory "<register>"
+                          --backup-directory "<second register>" --output "<license.dat>"
+                        reissue --request "<request.json>" --request-sha256 "<verified fingerprint>"
+                          --customer-id "<UUID>" --key-id "<UUID>" --private-key "<licence signing PEM>"
+                          --provisioning-key "<signing PEM>" --recovery-private-key "<recovery PEM>"
+                          --archive-directory "<register>" --output "<license.dat>"
+                        verify-recovery --archive-directory "<register>" --provisioning-public-key "<signer public PEM>"
+                          --recovery-private-key "<recovery PEM>"
+                        backup-recovery --archive-directory "<register>" --provisioning-public-key "<signer public PEM>"
+                          --recovery-private-key "<recovery PEM>" --customer-id "<UUID>" --key-id "<UUID>"
+                          --backup-directory "<second register>"
                         verify-provisioning --license-file "<license.dat>" --customer-id "<UUID>"
                           --allowed-username "<MACHINE\user>" --provisioning-public-key "<trusted public PEM>"
 
