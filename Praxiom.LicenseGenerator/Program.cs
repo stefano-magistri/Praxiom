@@ -2,6 +2,21 @@ using Praxiom.LicenseGenerator;
 using Praxiom.Services.Licensing;
 using Microsoft.Win32;
 
+if (args is ["--help"] or ["-h"] or ["help"])
+{
+    PrintUsage();
+    return 0;
+}
+
+if (args is ["migration-trust"] && OperatingSystem.IsWindows())
+{
+    try { Console.WriteLine(InstallerProvisioning.MigrationTrust()); return 0; }
+    catch (HistoricalMigration.Failure failure) { Console.Error.WriteLine(failure.Message); return 20; }
+}
+
+if (args is ["vendor", var operation])
+    return OperatingSystem.IsWindows() ? VendorConsole.Run(operation) : 1;
+
 if (args is ["migrate-historical", var source, var destination])
     return OperatingSystem.IsWindows() ? HistoricalMigration.Run(source, destination) : 1;
 
@@ -87,6 +102,14 @@ static void PrintUsage()
 {
     Console.WriteLine("""
                       Usage:
+                        migrate-historical "<source database path>" "<new destination directory>"
+                          Run the utility shipped with the matching installer as Administrator
+                          under the licensed Windows user on the provisioned machine.
+                          Use a cold encrypted copy with its matching WAL and a new directory
+                          under an existing protected folder. Enter the historical encryption
+                          key at the hidden console prompt. Never pass it as an argument.
+                          Output: verified app.db. Restore separately after review.
+                        migration-trust   Print the combined public trust fingerprint.
                         activation-request --allowed-username "<MACHINE\user>" --output "<request.json>"
                         provision --request "<request.json>" --request-sha256 "<verified fingerprint>"
                           --customer-id "<UUID>" --private-key "<licence signing PEM>"

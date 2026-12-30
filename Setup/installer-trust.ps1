@@ -44,24 +44,25 @@ if (Test-Path -LiteralPath $helper) { throw 'Stale helper in publish directory.'
 dotnet publish "$PSScriptRoot\..\Praxiom.LicenseGenerator\Praxiom.LicenseGenerator.csproj" -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true "/p:PRAXIOM_PROVISIONING_PUBLIC_KEY=$signer" "/p:PRAXIOM_RECOVERY_PUBLIC_KEY=$recipient" -o $destination
 if ($LASTEXITCODE) { throw 'Helper publishing failed.' }
 
-# Check the public assembly metadata in the uncompressed single-file bundle before ISCC runs.
-$reader = [IO.StreamReader]::new($helper, [Text.Encoding]::Latin1, $false)
-try {
-    $buffer = [char[]]::new(1MB)
-    $tail = ''
-    $overlap = [Math]::Max($signer.Length, $recipient.Length)
-    $foundSigner = $false
-    $foundRecipient = $false
-    while (($count = $reader.ReadBlock($buffer, 0, $buffer.Length)) -gt 0) {
-        $chunk = $tail + [string]::new($buffer, 0, $count)
-        $foundSigner = $foundSigner -or $chunk.Contains($signer)
-        $foundRecipient = $foundRecipient -or $chunk.Contains($recipient)
-        if ($foundSigner -and $foundRecipient) { break }
-        $tail = $chunk.Substring([Math]::Max(0, $chunk.Length - $overlap))
-    }
-    if (!$foundSigner -or !$foundRecipient) { throw 'Published helper trust mismatch.' }
-} finally { $reader.Dispose() }
-
+# Check all three public keys inside the actual self-contained executable.
+$licenseSource = Get-Content "$PSScriptRoot\..\Praxiom.Services\Licensing\LocalLicenseService.cs" -Raw
+$pin = [regex]::Matches($licenseSource, '(?s)-----BEGIN PUBLIC KEY-----(.*?)-----END PUBLIC KEY-----')
+if ($pin.Count -ne 1) { throw 'Expected one licence issuer.' }
+$issuer = $pin[0].Groups[1].Value -replace '\s',''
+$expected = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+    [Text.Encoding]::ASCII.GetBytes("$issuer.$signer.$recipient")))
+$actual = & $helper migration-trust
+if ($LASTEXITCODE -or $actual -cne $expected) { throw 'Migration utility public trust mismatch.' }
+[IO.File]::WriteAllText("$destination\migration-trust.sha256", $expected)
+$simulation = (Get-Content "$PSScriptRoot\PraxiomInstaller.iss" -First 1) -eq '#define VendorSimulation'
+if ($simulation -and ($official -or $QA)) { throw 'Unexpected simulation build.' }
 $name = if ($QA) { 'PraxiomSetup-QA' } else { 'PraxiomSetup' }
 & $Compiler "/DAppVersion=$Version" "/F$name" "$PSScriptRoot\PraxiomInstaller.iss"
 if ($LASTEXITCODE) { throw 'Inno Setup failed.' }
+
+# Retain the exact file packaged as _setup\setup-helper.exe before batch cleanup.
+$mode = if ($simulation) { 'SIMULATION' } elseif ($QA) { 'QA' } else { 'PRODUCTION' }
+$utility = "$PSScriptRoot\Output\PraxiomMigration-$mode.exe"
+Copy-Item -LiteralPath $helper -Destination $utility -Force
+if ((Get-FileHash $utility).Hash -cne (Get-FileHash $helper).Hash) { throw 'Utility copy mismatch.' }
+Write-Host "Verified migration utility: $utility"

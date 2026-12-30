@@ -30,6 +30,8 @@ These 1440 × 1000 screenshots show the running application with demo data. Sele
 
 ## Windows installation & licensing
 
+[Vendor quick start](Setup/vendor-quick-start.md) covers the five VS Code tasks for setup, simulation builds, issuance, reissuance and recovery verification.
+
 Praxiom includes a Windows installer with machine- and user-bound licence validation, an optional database-restore step, and an application launch option at the end of installation. Installation can proceed in trial mode when no licence file is provided.
 
 | Licence verification | Database restore |
@@ -197,10 +199,10 @@ Use .NET 10 and run from the repository root. Restore after dependency changes a
 | Selection | Cases | Dependencies |
 | --- | ---: | --- |
 | Unit | 199 | Isolated logic, configuration, test doubles and EF InMemory |
-| Integration | 128 | Files, hosted endpoints, SQLite, SQLCipher, migrations, backup, trial persistence, environment changes and Chromium PDFs |
+| Integration | 133 | Files, hosted endpoints, SQLite, SQLCipher, migrations, backup, trial persistence, environment changes and Chromium PDFs |
 | E2E | 42 | Windows identity, temporary licence, local Blazor host and Chromium |
 | E2ESmoke | 5 | Subset of E2E covering navigation, patients, therapies, templates and PDF settings |
-| OS=Windows | 48 | All E2E cases plus DPAPI LocalMachine, CNG and machine replacement |
+| OS=Windows | 50 | All E2E cases plus DPAPI LocalMachine and CurrentUser, CNG and machine replacement |
 
 Run the fast suite while editing. Use the integration and smoke selections before a broader regression run.
 
@@ -213,7 +215,7 @@ dotnet test Praxiom.slnx --no-build --filter "OS=Windows"
 dotnet test Praxiom.slnx --no-build
 ```
 
-The unfiltered Windows run covers all 369 cases. Smoke and Windows selections overlap the primary categories. The integration suite includes six Windows-only tests. On Ubuntu 24.04 run the unit command and these portable integration steps. Linux checks rejection of unsupported DPAPI data. It excludes the successful Windows key round trips and all E2E tests that require Windows identity and registry access.
+The unfiltered Windows run covers all 374 cases. Smoke and Windows selections overlap the primary categories. The integration suite includes eight Windows-only tests. On Ubuntu 24.04 run the unit command and these portable integration steps. Linux checks rejection of unsupported DPAPI data. It excludes the successful Windows key round trips and all E2E tests that require Windows identity and registry access.
 
 ```powershell
 pwsh Praxiom.E2E/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium --with-deps
@@ -222,7 +224,7 @@ dotnet test Praxiom.slnx --no-build --filter "Category=Integration&OS!=Windows"
 
 ### CI and diagnostics
 
-CI checks the PR head for PRs targeting `main` or `release/**`, and checks the pushed commit on those branches. Each test runner restores and builds once with its own NuGet package cache. Ubuntu runs the fast tests before installing Chromium, then the 122 portable integration cases. Windows runs the complete suite in one invocation, including all smoke tests. The existing installer build runs independently. For a `v*.*.*` release tag, both test runners must pass on that tag's SHA before the versioned installer is built and published. The tag run skips the separate unversioned installer.
+CI checks the PR head for PRs targeting `main` or `release/**`, and checks the pushed commit on those branches. Each test runner restores and builds once with its own NuGet package cache. Ubuntu runs the fast tests before installing Chromium, then the 125 portable integration cases. Windows runs the complete suite in one invocation, including all smoke tests. The existing installer build runs independently. For a `v*.*.*` release tag, both test runners must pass on that tag's SHA before the versioned installer is built and published. The tag run skips the separate unversioned installer.
 
 The [CI test script](.github/scripts/Test-Suite.ps1) fails on nonzero exits, unexpected test totals, skips and category conflicts. When adding tests, update the inventory and verify filtered totals against the full suite. A green command with no matching tests is insufficient. To reproduce a job, build Release and run `pwsh .github/scripts/Test-Suite.ps1 -Suite Windows`, or run the `Unit` and `PortableIntegration` suites on Linux.
 

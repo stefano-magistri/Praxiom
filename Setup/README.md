@@ -49,12 +49,14 @@ Build with `Setup\build-installer.bat --qa 2.1.2` for a numeric test version. Om
 
 ### Installer trust and offline provisioning
 
+For routine operations use the [vendor quick start](vendor-quick-start.md).
+
 Installer builds require .NET 10, PowerShell 7 and Inno Setup 6. Run from the repository root.
 
 | Purpose | Command | File in `Setup/Output` |
 |---|---|---|
 | Local or PR qualification | `Setup\build-installer.bat --qa` | `PraxiomSetup-QA.exe` |
-| Generic customer build | `Setup\build-installer.bat` | `PraxiomSetup.exe` |
+| Generic customer build | `Setup\build-installer.bat` | `PraxiomSetup.exe` and `PraxiomMigration-PRODUCTION.exe` |
 
 Append a numeric version if needed. The corresponding VS Code tasks are **Build: Disposable QA Installer** and **Build: Installer**. Neither prompts for a database key. The QA path generates fresh disposable trust anchors in memory and discards the private halves. **Never distribute QA installers or use them with customer data.** QA trials cannot be recovered using the production recovery key. To exercise licensed installation use a separate synthetic build and offline test issuer with three corresponding test roles.
 
@@ -63,7 +65,7 @@ Append a numeric version if needed. The corresponding VS Code tasks are **Build:
 1. Obtain explicit approval before generating production keys. On the isolated vendor workstation use an approved RSA key generator to generate two independent RSA key pairs of at least 3072 bits once. Use a signing key for provisioning and an encryption key for recovery. Preserve the separate DIOL1 signing key. Keep all private keys on access-controlled encrypted offline media and verify redundant recovery backups. Never generate production private keys in a build or upload them to GitHub.
 2. Export each public half as a single SubjectPublicKeyInfo PEM (`BEGIN PUBLIC KEY`). For example, on the offline workstation use `openssl pkey -in <protected-private-key> -pubout -out <role>.pub`. Confirm the role and SHA-256 of each public DER export against the vendor record through a separate trusted channel. Test issuance, verification and recovery before approval.
 3. Review and commit only `Setup/Trust/provisioning.pub` and `Setup/Trust/recovery.pub`. A reviewer must establish provenance. Format and key-size checks alone cannot prove approval. Reject test keys or unexpected substitutions. Never replace missing keys with generated defaults.
-4. Run `pwsh -File Setup/installer-trust.ps1` and build from the reviewed commit. After release approval, use the existing numeric version tag convention. Tagged CI requires both tracked files, rejects QA mode and runs the regression gate. The build validates both anchors again, checks them in the bundled helper, and releases only `PraxiomSetup.exe`. The PR workflow uploads only `PraxiomSetup-QA.exe`. The same customer installer accepts independently issued licences.
+4. Run `pwsh -File Setup/installer-trust.ps1` and build from the reviewed commit. After release approval, use the existing numeric version tag convention. Tagged CI requires both tracked files, rejects QA mode and runs the regression gate. The build validates both anchors again, checks them in the bundled helper, and releases `PraxiomSetup.exe` together with the byte-identical copy of its setup helper named `PraxiomMigration-PRODUCTION.exe`. The PR workflow uploads only `PraxiomSetup-QA.exe`. The same customer installer accepts independently issued licences.
 
 The GitHub Actions secret `PRAXIOM_ENCRYPTION_KEY` is obsolete. Its retirement requires separate approval. The old `PRAXIOM_SETUP_KEY` helper transport and historical database fingerprint gate are retired. Keep the existing development setting local to development. The publish check rejects development settings, nonempty database key settings and unexpected credential or database files. Installed instances use DPAPI. Existing databases and backup keys are unchanged.
 
