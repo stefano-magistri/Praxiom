@@ -1,4 +1,8 @@
+#ifdef VendorSimulation
+#define MyAppName "Praxiom SIMULATION - SOLO TEST"
+#else
 #define MyAppName "Praxiom"
+#endif
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
@@ -7,6 +11,9 @@
 AppId={{A53D1775-E8B2-4E8D-9FB3-52312AA1E7A4}
 AppName={#MyAppName}
 AppVersion={#AppVersion}
+#ifdef VendorSimulation
+VersionInfoDescription=Praxiom SIMULATION - SOLO TEST
+#endif
 VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
 AppPublisher=Praxiom
@@ -94,6 +101,14 @@ var
 begin
   Result := True;
 
+  #ifdef VendorSimulation
+  if (CompareText(GetUserNameString, 'WDAGUtilityAccount') <> 0) then
+  begin
+    MsgBox('Simulazione riservata a Windows Sandbox.', mbError, MB_OK);
+    Result := False;
+    Exit;
+  end;
+  #endif
   if not TryGetExistingUninstaller(ExistingUninstaller) then
     Exit;
 

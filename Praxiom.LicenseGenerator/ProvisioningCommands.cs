@@ -28,7 +28,7 @@ internal static class ProvisioningCommands
         CngKey.Open(KeyName(requestId), CngProvider.MicrosoftSoftwareKeyStorageProvider,
             machineScope ? CngKeyOpenOptions.MachineKey : CngKeyOpenOptions.None);
 
-    private static void ImportPublicKey(RSA key, string path)
+    internal static void ImportPublicKey(RSA key, string path)
     {
         var pem = File.ReadAllText(path).AsSpan().Trim();
         var fields = PemEncoding.Find(pem);
@@ -37,7 +37,7 @@ internal static class ProvisioningCommands
         key.ImportFromPem(pem);
     }
 
-    private static T Read<T>(string path, string? fingerprint = null) where T : class
+    internal static T Read<T>(string path, string? fingerprint = null) where T : class
     {
         if (new FileInfo(path).Length > 65536) throw new InvalidDataException();
         var bytes = File.ReadAllBytes(path);
@@ -46,7 +46,7 @@ internal static class ProvisioningCommands
         return Provisioning.Parse<T>(new UTF8Encoding(false, true).GetString(bytes));
     }
 
-    private static string Save<T>(string path, T data)
+    internal static string Save<T>(string path, T data)
     {
         var bytes = Encoding.UTF8.GetBytes(Provisioning.Serialize(data));
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -55,10 +55,10 @@ internal static class ProvisioningCommands
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    private sealed class OperatorError(string message) : Exception(message);
+    internal sealed class OperatorError(string message) : Exception(message);
 
     // Each immutable signed envelope is the register entry. Reject renamed, conflicting or unreadable records.
-    private static Dictionary<Guid, ProvisioningPayload> Register(string directory, RSA signer, RSA recovery)
+    internal static Dictionary<Guid, ProvisioningPayload> Register(string directory, RSA signer, RSA recovery)
     {
         var entries = new Dictionary<Guid, ProvisioningPayload>();
         var ids = new HashSet<Guid>();
@@ -74,7 +74,7 @@ internal static class ProvisioningCommands
         return entries;
     }
 
-    private static void StoreVerified(string directory, ProvisioningPayload entry, RSA signer, RSA recovery)
+    internal static void StoreVerified(string directory, ProvisioningPayload entry, RSA signer, RSA recovery)
     {
         var data = entry.Data;
         var path = Path.Combine(directory, $"{data.CustomerId:D}.recovery");

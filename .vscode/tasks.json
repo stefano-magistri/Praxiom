@@ -2,6 +2,41 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Configure Vendor Environment",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "configure"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Build Simulation Installer",
+      "type": "process",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "Setup/build-simulation.ps1"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Create Customer Licence",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "create"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Reissue Customer Licence",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "reissue"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Verify Customer Recovery Archives",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "verify"],
+      "problemMatcher": "$msCompile"
+    },
+    {
       "label": "Restore: Solution",
       "type": "process",
       "command": "dotnet",

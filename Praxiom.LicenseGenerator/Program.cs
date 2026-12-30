@@ -2,6 +2,9 @@ using Praxiom.LicenseGenerator;
 using Praxiom.Services.Licensing;
 using Microsoft.Win32;
 
+if (args is ["vendor", var operation])
+    return OperatingSystem.IsWindows() ? VendorConsole.Run(operation) : 1;
+
 if (args is ["migrate-historical", var source, var destination])
     return OperatingSystem.IsWindows() ? HistoricalMigration.Run(source, destination) : 1;
 

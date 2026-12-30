@@ -49,6 +49,8 @@ Build with `Setup\build-installer.bat --qa 2.1.2` for a numeric test version. Om
 
 ### Installer trust and offline provisioning
 
+For routine operations use the [vendor quick start](vendor-quick-start.md).
+
 Installer builds require .NET 10, PowerShell 7 and Inno Setup 6. Run from the repository root.
 
 | Purpose | Command | File in `Setup/Output` |
