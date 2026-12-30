@@ -12,6 +12,7 @@ public sealed class OnlineBackupService(
     ILogger<OnlineBackupService> logger)
     : IOnlineBackupService
 {
+    internal TimeProvider Clock { get; init; } = TimeProvider.System;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>
@@ -27,7 +28,7 @@ public sealed class OnlineBackupService(
         try
         {
             var state = await stateStore.ReadAsync(cancellationToken);
-            var nowUtc = DateTimeOffset.UtcNow;
+            var nowUtc = Clock.GetUtcNow();
 
             if (minimumSuccessAge.HasValue &&
                 !OnlineBackupPolicy.MeetsMinimumAge(nowUtc, state.LastSuccessfulBackupUtc, minimumSuccessAge.Value))
@@ -55,9 +56,12 @@ public sealed class OnlineBackupService(
                 Directory.CreateDirectory(options.RuntimeDirectoryPath);
 
                 // Online backup keeps the service running by copying through SQLite connections instead of a cold file copy.
-                using var sourceConnection = connectionFactory.CreateSourceConnection();
-                using var destinationConnection = connectionFactory.CreateDestinationConnection(backupPath);
-                sourceConnection.BackupDatabase(destinationConnection);
+                backupPath = PublishBackup(backupPath, stage =>
+                {
+                    using var sourceConnection = connectionFactory.CreateSourceConnection();
+                    using var destinationConnection = connectionFactory.CreateDestinationConnection(stage);
+                    sourceConnection.BackupDatabase(destinationConnection);
+                });
 
                 ApplyRetentionForDirectory(options.BackupDirectoryPath);
                 MirrorBackupToOneDrive(backupPath);
@@ -124,6 +128,34 @@ public sealed class OnlineBackupService(
         }
     }
 
+    private static string PublishBackup(string destination, Action<string> write)
+    {
+        // Stage outside the retention pattern. Never open a previous snapshot for writing.
+        var directory = Path.GetDirectoryName(destination)!;
+        var stage = Path.Combine(directory, Path.GetRandomFileName());
+        try
+        {
+            write(stage);
+            var candidate = destination;
+            for (var suffix = 1; ; suffix++)
+            {
+                try
+                {
+                    File.Move(stage, candidate);
+                    return candidate;
+                }
+                catch (IOException) when (File.Exists(candidate))
+                {
+                    candidate = Path.Combine(directory, $"{Path.GetFileNameWithoutExtension(destination)}_{suffix}.db");
+                }
+            }
+        }
+        finally
+        {
+            File.Delete(stage);
+        }
+    }
+
     private string BuildBackupPath(DateTimeOffset nowUtc)
     {
         var fileName = $"{options.BackupFilePrefix}{nowUtc:yyyyMMddHHmmss}.db";
@@ -175,7 +207,7 @@ public sealed class OnlineBackupService(
             {
                 var destination = Path.Combine(oneDriveBackupRoot, Path.GetFileName(localBackupPath));
                 Directory.CreateDirectory(oneDriveBackupRoot);
-                File.Copy(localBackupPath, destination, overwrite: true);
+                destination = PublishBackup(destination, stage => File.Copy(localBackupPath, stage));
                 logger.LogInformation("OneDrive mirror backup copied to {BackupPath}.", destination);
             }
 

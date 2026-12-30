@@ -20,7 +20,7 @@ public class OnlineBackupServiceIntegrationTests
     public Task TriggerBackupAsync_MirroringDisabled_ConfinesRetentionToTestDirectories() =>
         VerifyIsolatedBackupAsync(mirrorEnabled: false);
 
-    private static async Task InSandboxAsync(bool mirrorEnabled, Func<OnlineBackupOptions, Task> test, int retention = 10)
+    private static async Task InSandboxAsync(bool mirrorEnabled, Func<OnlineBackupOptions, Task> test, int retention = 10, TimeSpan? debounce = null)
     {
         string[] driveVariables = ["OneDriveConsumer", "OneDriveCommercial", "OneDrive"];
         using var environment = new ProcessEnvironmentScope(driveVariables);
@@ -48,7 +48,7 @@ public class OnlineBackupServiceIntegrationTests
                 OneDriveBackupRelativePath = mirror,
                 EnableOneDriveMirror = mirrorEnabled,
                 RetentionCount = retention,
-                DebounceWindow = TimeSpan.FromMinutes(15)
+                DebounceWindow = debounce ?? TimeSpan.FromMinutes(15)
             };
 
             Assert.True(Path.IsPathFullyQualified(options.OneDriveBackupRelativePath));
@@ -135,6 +135,48 @@ public class OnlineBackupServiceIntegrationTests
             Assert.Equal(1, count);
             Assert.True(File.Exists(options.LastBackupFilePath));
         });
+
+    [Fact]
+    public Task SameSecond_PreservesEachLocalSnapshotAndIndependentMirrorHistory() =>
+        InSandboxAsync(true, async options =>
+        {
+            var source = Path.Combine(options.AppRootPath, "source.db");
+            await SeedSourceDatabaseAsync(source);
+            var clock = new Mock<TimeProvider>();
+            clock.Setup(c => c.GetUtcNow()).Returns(new DateTimeOffset(2026, 12, 30, 15, 22, 22, TimeSpan.Zero));
+            var service = new OnlineBackupService(new TestSqliteBackupConnectionFactory(source),
+                new FileOnlineBackupStateStore(options), options, NullLogger<OnlineBackupService>.Instance)
+                { Clock = clock.Object };
+
+            var mirror = options.OneDriveBackupRelativePath;
+            var first = await service.TriggerBackupAsync("first");
+            Assert.Equal(OnlineBackupOutcome.Succeeded, first.Outcome);
+            Assert.NotNull(first.BackupPath);
+            Assert.Equal("app_backup_20261230152222.db", Path.GetFileName(first.BackupPath));
+            var original = File.ReadAllBytes(first.BackupPath);
+            var occupied = Path.Combine(mirror, "app_backup_20261230152222_1.db");
+            File.WriteAllText(occupied, "independent history");
+
+            using (var db = new TestSqliteBackupConnectionFactory(source).CreateSourceConnection())
+            using (var command = db.CreateCommand())
+            {
+                command.CommandText = "INSERT INTO Patients (Name) VALUES ('Bob')";
+                command.ExecuteNonQuery();
+            }
+
+            var second = await service.TriggerBackupAsync("second");
+            Assert.Equal(OnlineBackupOutcome.Succeeded, second.Outcome);
+            Assert.NotNull(second.BackupPath);
+            Assert.NotEqual(first.BackupPath, second.BackupPath);
+            Assert.Equal(original, File.ReadAllBytes(first.BackupPath));
+            Assert.Equal(original, File.ReadAllBytes(Path.Combine(mirror, Path.GetFileName(first.BackupPath))));
+            Assert.Equal("independent history", File.ReadAllText(occupied));
+            var newest = File.ReadAllBytes(second.BackupPath);
+            Assert.NotEqual(original, newest);
+            Assert.Equal(newest, File.ReadAllBytes(Path.Combine(mirror, "app_backup_20261230152222_1_1.db")));
+            Assert.Equal(2, Directory.GetFiles(options.BackupDirectoryPath).Length);
+            Assert.Equal(3, Directory.GetFiles(mirror).Length);
+        }, debounce: TimeSpan.Zero);
 
     private static OnlineBackupService CreateService(OnlineBackupOptions options,
         ISqliteBackupConnectionFactory factory, IOnlineBackupStateStore? store = null) =>
