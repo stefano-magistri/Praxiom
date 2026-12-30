@@ -115,6 +115,10 @@ jobs:
         shell: pwsh
         run: ./Setup/test-installer-trust.ps1
 
+      - name: Test cold backup filename collisions
+        shell: powershell
+        run: ./Setup/test-backup.ps1
+
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --no-progress -y

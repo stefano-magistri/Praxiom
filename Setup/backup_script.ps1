@@ -70,11 +70,22 @@ $sourcePath = Get-DatabasePath -AppRoot $appRoot
 
 $timestamp = Get-Date -Format "yyyyMMddHHmmss"
 $backupFileName = "app_backup_$timestamp.db"
-$localBackupPath = Join-Path $localBackupRoot $backupFileName
-$oneDriveBackupPath = if ($null -ne $oneDriveBackupRoot) {
-    Join-Path $oneDriveBackupRoot $backupFileName
-} else {
-    $null
+
+function Publish-Backup {
+    param([string]$Stage, [string]$Directory, [string]$FileName)
+
+    # The non-overwriting move arbitrates collisions with other backup writers.
+    $candidate = Join-Path $Directory $FileName
+    $stem = [IO.Path]::GetFileNameWithoutExtension($FileName)
+    for ($suffix = 1; ; $suffix++) {
+        try {
+            [IO.File]::Move($Stage, $candidate)
+            return $candidate
+        } catch [IO.IOException] {
+            if (-not [IO.File]::Exists($candidate)) { throw }
+            $candidate = Join-Path $Directory "${stem}_$suffix.db"
+        }
+    }
 }
 
 if (-not (Test-Path $sourcePath -PathType Leaf)) {
@@ -103,7 +114,7 @@ try {
         $secret = if ($sourcePath -eq "$appRoot\app.db") { "$appRoot\secrets\encryption-key.json" } else { '-' }
         & "$appRoot\_setup\setup-helper.exe" check-db $stage $secret
         if ($LASTEXITCODE -ne 0) { throw 'Cold backup verification failed.' }
-        [IO.File]::Move($stage,$localBackupPath)
+        $localBackupPath = Publish-Backup $stage $localBackupRoot $backupFileName
     } finally {
         Remove-Item -LiteralPath $stage,"$stage-wal","$stage-shm" -ErrorAction SilentlyContinue
     }
@@ -117,7 +128,13 @@ try {
             New-Item -Path $oneDriveBackupRoot -ItemType Directory | Out-Null
         }
 
-        Copy-Item -Path $localBackupPath -Destination $oneDriveBackupPath
+        $mirrorStage = Join-Path $oneDriveBackupRoot ([IO.Path]::GetRandomFileName())
+        try {
+            [IO.File]::Copy($localBackupPath, $mirrorStage)
+            Publish-Backup $mirrorStage $oneDriveBackupRoot ([IO.Path]::GetFileName($localBackupPath)) | Out-Null
+        } finally {
+            Remove-Item -LiteralPath $mirrorStage -ErrorAction SilentlyContinue
+        }
         Get-ChildItem -Path $oneDriveBackupRoot -Filter "app_backup_*.db" -File |
             Sort-Object LastWriteTime -Descending |
             Select-Object -Skip $retentionCount |
