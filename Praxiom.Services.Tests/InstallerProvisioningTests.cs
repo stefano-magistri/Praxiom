@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Praxiom.LicenseGenerator;
 using Praxiom.Services.Licensing;
@@ -103,6 +104,30 @@ public sealed class InstallerProvisioningTests(ProvisioningKeys keys) : IClassFi
             Assert.Equal("synthetic", File.ReadAllText(file));
             File.Delete(file);
         }
+    }
+
+    [SupportedOSPlatform("windows")]
+    [WindowsFact, Trait("Category", "Integration"), Trait("OS", "Windows")]
+    public void BackupPreflightRejectsWrongCustomerAndAllowsRetryWithoutInstalling()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        using var lab = new Lab(keys);
+        var request = lab.Export();
+        var license = lab.Issue(request);
+        var stage = lab.Stage();
+        lab.Setup.Prepare(stage, license);
+        var file = Path.Combine(stage, "app.db");
+        using (var factory = new SqlLiteDbEncryptionService(lab.Resolve(stage), stage))
+        using (var db = factory.CreateConnectionForPath(file))
+        using (var context = new Praxiom.Data.ApplicationDbContext(
+            new DbContextOptionsBuilder<Praxiom.Data.ApplicationDbContext>().UseSqlite(db).Options))
+            context.Database.Migrate();
+        var original = File.ReadAllBytes(file);
+        Assert.Throws<CryptographicException>(() => lab.Setup.Prepare(null, lab.Issue(request), file));
+        Assert.Throws<CryptographicException>(() => lab.Setup.Prepare(null, null, file));
+        lab.Setup.Prepare(null, license, file);
+        Assert.Equal(original, File.ReadAllBytes(file));
+        Assert.Empty(Directory.GetFiles(lab.Root, "*", SearchOption.AllDirectories));
     }
 
     [SupportedOSPlatform("windows")]

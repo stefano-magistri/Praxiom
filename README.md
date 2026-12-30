@@ -199,10 +199,10 @@ Use .NET 10 and run from the repository root. Restore after dependency changes a
 | Selection | Cases | Dependencies |
 | --- | ---: | --- |
 | Unit | 199 | Isolated logic, configuration, test doubles and EF InMemory |
-| Integration | 134 | Files, hosted endpoints, SQLite, SQLCipher, migrations, backup, trial persistence, environment changes and Chromium PDFs |
+| Integration | 136 | Files, hosted endpoints, SQLite, SQLCipher, migrations, backup, trial persistence, environment changes and Chromium PDFs |
 | E2E | 42 | Windows identity, temporary licence, local Blazor host and Chromium |
 | E2ESmoke | 5 | Subset of E2E covering navigation, patients, therapies, templates and PDF settings |
-| OS=Windows | 50 | All E2E cases plus DPAPI LocalMachine and CurrentUser, CNG and machine replacement |
+| OS=Windows | 52 | All E2E cases plus DPAPI LocalMachine and CurrentUser, CNG and machine replacement |
 
 Run the fast suite while editing. Use the integration and smoke selections before a broader regression run.
 
@@ -215,7 +215,7 @@ dotnet test Praxiom.slnx --no-build --filter "OS=Windows"
 dotnet test Praxiom.slnx --no-build
 ```
 
-The unfiltered Windows run covers all 375 cases. Smoke and Windows selections overlap the primary categories. The integration suite includes eight Windows-only tests. On Ubuntu 24.04 run the unit command and these portable integration steps. Linux checks rejection of unsupported DPAPI data. It excludes the successful Windows key round trips and all E2E tests that require Windows identity and registry access.
+The unfiltered Windows run covers all 377 cases. Smoke and Windows selections overlap the primary categories. The integration suite includes ten Windows-only tests. On Ubuntu 24.04 run the unit command and these portable integration steps. Linux checks rejection of unsupported DPAPI data. It excludes the successful Windows key round trips and all E2E tests that require Windows identity and registry access.
 
 ```powershell
 pwsh Praxiom.E2E/bin/Debug/net10.0/playwright.ps1 install --only-shell chromium --with-deps

@@ -18,7 +18,9 @@ internal static class HistoricalMigration
             var customer = InstallerProvisioning.InstalledMigrationPassword();
             if (!File.Exists(source)) throw new Failure("Source database unavailable. Check the cold copy path and permissions.");
             if (Console.IsInputRedirected) throw new Failure("Use an interactive console.");
-            Console.Write("Historical database password (hidden): ");
+            Console.WriteLine("Use the original EncryptionKey from the old DottoressaIorio installation.");
+            Console.WriteLine("Check its appsettings.json, environment-specific settings or deployment overrides. Do not assume the development key matches.");
+            Console.Write("Original DottoressaIorio EncryptionKey (hidden, Esc to cancel): ");
             var buffer = new char[1024];
             try
             {

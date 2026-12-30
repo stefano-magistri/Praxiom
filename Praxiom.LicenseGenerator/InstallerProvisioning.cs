@@ -79,9 +79,10 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
 
     // Only write inside the installer transaction's fresh staging directory.
     // A null stage performs the same licensed preflight without installing anything.
-    internal void Prepare(string? stage, string? licensePath)
+    internal void Prepare(string? stage, string? licensePath, string? backup = null)
     {
         Check(!string.IsNullOrWhiteSpace(machine) && !string.IsNullOrWhiteSpace(user));
+        Check(backup == null || (stage == null && !string.IsNullOrWhiteSpace(licensePath)));
         var installed = File.Exists(SecretPath);
         var localLicense = Path.Combine(root, "license.dat");
         if (!installed)
@@ -135,6 +136,21 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
                 var previous = Unprotect(secret.Payload);
                 try { Check(CryptographicOperations.FixedTimeEquals(password, previous)); }
                 finally { CryptographicOperations.ZeroMemory(previous); }
+            }
+            if (backup != null)
+            {
+                Check(!Path.GetFullPath(backup).Equals(Path.Combine(root, "app.db"), StringComparison.OrdinalIgnoreCase));
+                Check(new FileInfo(backup).Length > 0 && !File.Exists(backup + "-journal"));
+                var work = Directory.CreateTempSubdirectory("Praxiom-Preflight-");
+                try
+                {
+                    var copy = Path.Combine(work.FullName, "backup.db");
+                    File.Copy(backup, copy);
+                    if (File.Exists(backup + "-wal")) File.Copy(backup + "-wal", copy + "-wal");
+                    SQLitePCL.Batteries_V2.Init();
+                    Check(DatabaseCheck.Verify(copy, Encoding.UTF8.GetString(password)) == 0);
+                }
+                finally { work.Delete(true); }
             }
             if (stage is null) return;
             ActivationRequest? trial = null;
@@ -246,6 +262,9 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
             {
                 case ["setup-request", _, var path]:
                     Write(path, Provisioning.Serialize(setup.Export()));
+                    break;
+                case ["setup-check", _, var container, var backup]:
+                    setup.Prepare(null, container, backup);
                     break;
                 case ["setup-check", _, var package]:
                     setup.Prepare(null, package);
