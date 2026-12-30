@@ -50,7 +50,7 @@ internal static class HistoricalMigration
         var target = new DirectoryInfo(destination);
         Require(target.Parent is { Exists: true } && !Path.Exists(target.FullName),
             "Choose a new directory under an existing protected folder.");
-        var stage = target.Parent!.CreateSubdirectory(".migration-" + Guid.NewGuid().ToString("N"));
+        var stage = Directory.CreateDirectory(Path.Combine(target.Parent!.FullName, ".migration-" + Guid.NewGuid().ToString("N")));
         var copy = Path.Combine(stage.FullName, "source.db");
         var output = Path.Combine(stage.FullName, "app.db");
         var phase = "Source unavailable. Stop all writers and check the database and WAL.";
