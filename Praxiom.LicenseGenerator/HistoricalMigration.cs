@@ -16,6 +16,7 @@ internal static class HistoricalMigration
         try
         {
             var customer = InstallerProvisioning.InstalledMigrationPassword();
+            if (!File.Exists(source)) throw new Failure("Source database unavailable. Check the cold copy path and permissions.");
             if (Console.IsInputRedirected) throw new Failure("Use an interactive console.");
             Console.Write("Historical database password (hidden): ");
             var buffer = new char[1024];
@@ -39,7 +40,9 @@ internal static class HistoricalMigration
             finally { Array.Clear(buffer); }
         }
         catch (Failure error) { Console.Error.WriteLine(error.Message); }
-        catch { Console.Error.WriteLine("Check installed licence, protected key, console and file access."); }
+        catch (UnauthorizedAccessException) { Console.Error.WriteLine("Access denied. Check elevation and directory permissions."); }
+        catch (IOException) { Console.Error.WriteLine("File or console unavailable. Check locks, destination space and path permissions."); }
+        catch { Console.Error.WriteLine("Migration aborted. Check the installed helper, provisioning and console environment."); }
         return 20;
     }
 

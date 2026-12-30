@@ -33,7 +33,7 @@ begin
 end;
 
 '@
-    foreach ($name in 'ExportActivation','ResetRestoreSelection','HasValidatedLicense','InitializeWizard','GetMachineId',
+    foreach ($name in 'CopyFingerprint','ShowFingerprint','ExportActivation','ResetRestoreSelection','HasValidatedLicense','InitializeWizard','GetMachineId',
             'GetAllowedUsername','ShouldRestoreDatabase','GetRestoreBackupPath','NextButtonClick',
             'ShouldSkipPage','GetConfiguredUrl','GetInstallParams') {
         $routine = [regex]::Match($source, "(?ms)^(function|procedure) $name\b(?![^\r\n]*forward;).*?^end;")

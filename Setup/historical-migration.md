@@ -2,26 +2,43 @@
 
 Use a maintenance window with the clinician present. This procedure replaces a database, it cannot merge two sets of edits. Keep both systems closed to clinical writes until sign-off. No automatic discovery takes place.
 
+## Choose the matching utility
+
+Keep the two executables from a single build together. Copy them to the target machine. Install and license Praxiom first. The migration tool runs directly without installing the .NET SDK.
+
+| Environment | Build and output | Paired files |
+| --- | --- | --- |
+| Windows Sandbox | **Build Simulation Installer** in VS Code, then open `%LOCALAPPDATA%\Praxiom\Vendor\QA\Installers` | `PraxiomSetup-SIMULATION.exe` and `PraxiomMigration-SIMULATION.exe` |
+| Production | **Build: Installer** with the approved trust anchors, then open `Setup\Output` or obtain the matching release pair | `PraxiomSetup.exe` and `PraxiomMigration-PRODUCTION.exe` |
+
+For a simulation that is already licensed, rebuild using the **same** QA profile and transfer the matching utility. Keep the existing registration and keys. A replacement machine needs a reissued licence. Directly publishing Praxiom.LicenseGenerator omits the installer trust configuration. The old standalone publish and disposable CI build are unsuitable for Customer C.
+
 ## Before cutover
 
 1. Confirm the old installation location with Alessandra. Record row counts, a selection of notes and therapy relationships, archived records and expected template titles **locally**. Keep identifiers and clinical data out of tickets, transcripts and screenshots.
 2. Exit the POC and stop all writers. Retain an immutable offline backup of the entire directory including any matching app.db-wal and app.db-shm files. Keep the historical password separately in approved offline custody. Never omit a WAL, mix files from different snapshots or delete a journal to make a check pass. A missing WAL cannot be detected reliably. Compare file sizes and SHA-256 hashes between the cold original and its transport copy.
 3. Use the approved generic installer on the destination. Export an activation request, issue the customer's licence following the [provisioning instructions](README.md#installer-trust-and-offline-provisioning), verify the matching vendor recovery archive and its offline duplicate, then install with license.dat. Confirm the licensed user and machine, customer ID and database key ID. For a replacement machine reissue against the same register entry. Do not create a new customer. Keep the protected installation and vendor recovery material intact.
 4. Check that the destination has no competing clinical work. Preserve any existing destination backup outside retention. Review backup and OneDrive destinations before running the existing backup script. Use an encrypted, access-restricted local working folder outside Git, sync folders and the app directory. Allow space for the cold input, staged copies, rollback and backups.
-5. Transfer the cold set to the input directory below. Run elevated Windows PowerShell **as the licensed user**. Use the installed helper from this version. Supply only paths on the command line.
+5. Transfer the cold set to the input directory below. Run elevated Windows PowerShell **as the licensed user**. Use the matching standalone executable from the same build. Supply only paths on the command line.
 
 ~~~powershell
 $ErrorActionPreference = 'Stop'
 $app = 'C:\ProgramData\Praxiom'
 $work = 'D:\ControlledMigration'
+$tool = "$work\PraxiomMigration-PRODUCTION.exe"
+# Inside Windows Sandbox use the following instead.
+# $tool = "$work\PraxiomMigration-SIMULATION.exe"
+& $tool --help
 $inputDb = "$work\cold\app.db"
 $verified = "$work\verified"
 # The parent must exist. The verified directory must not exist.
-& "$app\_setup\setup-helper.exe" migrate-historical $inputDb $verified
+& $tool migrate-historical $inputDb $verified
 if ($LASTEXITCODE -ne 0) { throw 'Stop. No cutover authorized.' }
 ~~~
 
-Enter the historical password at the hidden console prompt. Use a trusted console without recording, redirection or clipboard history. Never use arguments, files, environment variables or a script for the password. The target password comes from the locally provisioned, bound DPAPI secret after licence verification. The helper needs neither the vendor private keys nor a development setting. Secrets exist in process memory. Protect the host, crash dumps and paging files accordingly.
+Enter the historical encryption key at the hidden console prompt and press Enter. Escape cancels. Use a trusted console without recording, redirection or clipboard history. Never use arguments, files, environment variables or a script for the password. The target password comes from the locally provisioned, bound DPAPI secret after licence verification. The helper needs neither the vendor private keys nor a development setting. Secrets exist in process memory. Protect the host, crash dumps and paging files accordingly.
+
+If the prompt never appears, check elevation, the licensed account, installed DPAPI material and the utility pairing. On new installations, compare `& $tool migration-trust` with `Get-Content "$app\_setup\migration-trust.sha256"`. These are public fingerprints of all three trust anchors. Older installations lack this receipt and still require a matching signed licence and bound DPAPI secret. Never replace a receipt or secret to resolve a mismatch.
 
 The helper opens only the cold copy as a file, copies its WAL, rebuilds SHM on disposable storage and checks the checkpoint, database integrity, relationships and ordered migration history. It accepts the first three released migrations through PatientNotes and exact subsequent prefixes up to six. It refuses ambiguous WAL tails, unresolved journals, duplicate active titles and unexpected schema conditions. On failure retain the source set, check the matching password and obtain a consistent cold snapshot. Escalate duplicates for explicit clinical review. Never edit migration history or run the normal app on the old database.
 

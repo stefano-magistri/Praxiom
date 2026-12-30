@@ -170,10 +170,13 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
         return rsa;
     }
 
-    internal string MigrationPassword()
+    internal string MigrationPassword(bool reportFailure = false)
     {
-        Check(LocalLicenseValidator.ValidateFile(Path.Combine(root, "license.dat"),
-            LocalLicenseDefaults.ProductName, machine, user, issuer).IsValid);
+        var validation = LocalLicenseValidator.ValidateFile(Path.Combine(root, "license.dat"),
+            LocalLicenseDefaults.ProductName, machine, user, issuer);
+        if (reportFailure && !validation.IsValid)
+            throw new HistoricalMigration.Failure($"Installed licence rejected ({validation.Failure}). Check the matching installer, machine and Windows user.");
+        Check(validation.IsValid);
         var (secret, binding) = Existing();
         Check(binding is { Trial: null } && binding.CustomerId != Guid.Empty);
         var password = Unprotect(secret.Payload);
@@ -181,14 +184,52 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
         finally { CryptographicOperations.ZeroMemory(password); }
     }
 
+    internal static string MigrationTrust()
+    {
+        try
+        {
+            using var license = RSA.Create();
+            license.ImportFromPem(LocalLicenseDefaults.PublicKeyPem);
+            using var signer = Anchor("ProvisioningSigner");
+            using var recovery = Anchor("RecoveryRecipient");
+            var pins = new[] { license, signer, recovery }
+                .Select(key => Convert.ToBase64String(key.ExportSubjectPublicKeyInfo())).ToArray();
+            Check(pins.Distinct().Count() == 3);
+            return Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(string.Join(".", pins))));
+        }
+        catch (Exception e) when (e is CryptographicException or ArgumentException or InvalidOperationException or FormatException)
+        {
+            throw new HistoricalMigration.Failure("Missing or invalid installer trust anchors. Use the matching PraxiomMigration executable, not a direct publish.");
+        }
+    }
+
     internal static string InstalledMigrationPassword()
     {
+        var trust = MigrationTrust();
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (!new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))
+            throw new HistoricalMigration.Failure("Run as Administrator under the licensed Windows account.");
+
+        var root = Path.GetDirectoryName(Path.GetDirectoryName(EncryptionKeyResolver.DefaultLocalKeyFilePath))!;
+        // Older installations predate the public trust receipt. Their signed licence still
+        // has to validate against this utility and the protected customer binding is mandatory.
+        var receipt = Path.Combine(root, "_setup", "migration-trust.sha256");
+        if (File.Exists(receipt) && File.ReadAllText(receipt).Trim() != trust)
+            throw new HistoricalMigration.Failure("Installer trust mismatch. Use the utility paired with this installation.");
+        if (!File.Exists(Path.Combine(root, "license.dat")))
+            throw new HistoricalMigration.Failure("A licensed Praxiom installation is required. Trial installations cannot migrate.");
+        if (!File.Exists(EncryptionKeyResolver.DefaultLocalKeyFilePath))
+            throw new HistoricalMigration.Failure("Installed protected key missing. Recover the original customer provisioning before migrating.");
+
         using var signer = Anchor("ProvisioningSigner");
         using var recovery = Anchor("RecoveryRecipient");
-        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-        return new InstallerProvisioning(Path.GetDirectoryName(Path.GetDirectoryName(
-            EncryptionKeyResolver.DefaultLocalKeyFilePath))!, new RegistryMachineIdProvider().GetMachineId() ?? "",
-            identity.Name, LocalLicenseDefaults.PublicKeyPem, signer, recovery, true).MigrationPassword();
+        var machine = new RegistryMachineIdProvider().GetMachineId() ?? "";
+        var setup = new InstallerProvisioning(root, machine, identity.Name, LocalLicenseDefaults.PublicKeyPem, signer, recovery, true);
+        try { return setup.MigrationPassword(reportFailure: true); }
+        catch (Exception e) when (e is CryptographicException or JsonException or FormatException or InvalidDataException)
+        {
+            throw new HistoricalMigration.Failure("Invalid licensed customer binding or DPAPI secret. Verify the original provisioned installation.");
+        }
     }
 
     internal static int Run(string[] args)

@@ -68,11 +68,13 @@ try {
             throw "QA licence anchor missing from $project"
         }
     }
+    $tool = Get-Item "$root\Setup\Output\PraxiomMigration-SIMULATION.exe"
     if ($VerifyOnly) { Write-Host 'Disposable simulation build verified.'; return }
     $destination = [IO.Directory]::CreateDirectory("$env:LOCALAPPDATA\Praxiom\Vendor\QA\Installers")
     $output = Join-Path $destination.FullName 'PraxiomSetup-SIMULATION.exe'
     Copy-Item -LiteralPath $exe.FullName -Destination $output -Force
-    Write-Host "Windows Sandbox only — $output"
+    Copy-Item -LiteralPath $tool.FullName -Destination $destination.FullName -Force
+    Write-Host "Windows Sandbox only — $output and $($tool.Name)"
 } finally {
     Pop-Location
     $stage.Delete($true)

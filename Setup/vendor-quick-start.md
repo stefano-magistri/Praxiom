@@ -13,7 +13,7 @@ The address book and path settings are protected under `%LOCALAPPDATA%\Praxiom\V
 
 ## Issue or reissue
 
-1. Ask the recipient to export the activation request from the installer. For an existing trial, reopen Setup and export **after** installing the trial. Obtain the complete 64-character SHA-256 displayed by Setup through a separate trusted channel. Do not calculate the confirmation from the received file.
+1. Ask the recipient to export the activation request from the installer. For an existing trial, reopen Setup and export **after** installing the trial. Ask them to click **Copia codice SHA-256** and send the complete 64-character fingerprint through a separate trusted channel. Do not calculate the confirmation from the received file.
 2. Mount the configured media. Use **Create Customer Licence** once for a genuinely new customer. Check the displayed list for aliases first. For renewal or a replacement computer use **Reissue Customer Licence**, select the customer number and use a fresh request from the target machine. Reissue keeps the original customer and database key IDs.
 3. Paste or drag the request path into the terminal, enter the independently confirmed fingerprint and check the environment, name, machine and user. Type `YES` to issue. Cancel if anything differs.
 4. Send **only** the new `license.dat` from the printed outbox directory. First issuance writes and verifies both encrypted recovery copies before releasing the licence. Do not send the operator profile, keys or recovery files.
@@ -24,6 +24,6 @@ Run **Verify Customer Recovery Archives** with both volumes mounted. If prompted
 
 ## Simulation build
 
-Run **Build Simulation Installer** once after QA setup. Use the marked `PraxiomSetup-SIMULATION.exe` under the QA profile’s `Installers` folder in fresh Windows Sandboxes only. The same installer serves multiple synthetic customers with separate registrations. The username guard alone cannot prove isolation. Never use production data. **Build: Disposable QA Installer** uses unrelated throwaway trust and cannot accept these licences.
+Run **Build Simulation Installer** once after QA setup. Use the marked `PraxiomSetup-SIMULATION.exe` under the QA profile’s `Installers` folder in fresh Windows Sandboxes only. Keep the matching `PraxiomMigration-SIMULATION.exe` beside it for [historical migration](historical-migration.md). The same installer serves multiple synthetic customers with separate registrations. The username guard alone cannot prove isolation. Never use production data. **Build: Disposable QA Installer** uses unrelated throwaway trust and cannot accept these licences.
 
 For build verification without a persistent identity, run `pwsh -NoProfile -File Setup/build-simulation.ps1 -VerifyOnly`. It discards the test keys and installer. Neither simulation mode participates in CI or official releases.

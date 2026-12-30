@@ -50,6 +50,7 @@ Source: "backup_script.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "restore_script.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"; DestDir: "{app}\_setup"; DestName: "setup-helper.exe"; Flags: ignoreversion
 Source: "tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"; Flags: dontcopy
+Source: "tmp\LicenseValidator\migration-trust.sha256"; DestDir: "{app}\_setup"; Flags: ignoreversion
 
 [Run]
 Filename: "{code:GetConfiguredUrl}"; Description: "Apri l'applicazione al termine dell'installazione"; Flags: postinstall shellexec nowait skipifsilent; Check: ShouldOpenInstalledApplication
@@ -76,6 +77,8 @@ var
   LicenseRequestNoteLabel: TNewStaticText;
   LicenseMachineIdLabel: TNewStaticText;
   LicenseAllowedUserLabel: TNewStaticText;
+  FingerprintEdit: TNewEdit;
+  FingerprintStatus: TNewStaticText;
   LicenseMachineIdEdit: TNewEdit;
   LicenseAllowedUserEdit: TNewEdit;
   InstallFailed: Boolean;
@@ -128,6 +131,54 @@ begin
     (ValidatedLicensePath = Trim(LicensePage.Values[0]));
 end;
 
+procedure CopyFingerprint(Sender: TObject);
+begin
+  FingerprintEdit.SelectAll;
+  SendMessage(FingerprintEdit.Handle, $0301, 0, 0); { WM_COPY }
+  FingerprintStatus.Caption := 'Codice copiato negli appunti.';
+end;
+
+procedure ShowFingerprint(const Fingerprint: string);
+var
+  Dialog: TSetupForm;
+  Note: TNewStaticText;
+  CopyButton, CloseButton: TNewButton;
+begin
+  Dialog := CreateCustomForm(ScaleX(610), ScaleY(150), False, True);
+  try
+    Dialog.Caption := 'Conferma richiesta di attivazione';
+    Dialog.Position := poScreenCenter;
+    Note := TNewStaticText.Create(Dialog);
+    Note.Parent := Dialog;
+    Note.Left := ScaleX(16);
+    Note.Top := ScaleY(14);
+    Note.Caption := 'Invia la richiesta al fornitore e conferma il codice SHA-256 tramite un canale separato.';
+    FingerprintEdit := TNewEdit.Create(Dialog);
+    FingerprintEdit.Parent := Dialog;
+    FingerprintEdit.SetBounds(ScaleX(16), ScaleY(40), Dialog.ClientWidth - ScaleX(32), ScaleY(24));
+    FingerprintEdit.ReadOnly := True;
+    FingerprintEdit.Text := Fingerprint;
+    CopyButton := TNewButton.Create(Dialog);
+    CopyButton.Parent := Dialog;
+    CopyButton.SetBounds(ScaleX(16), ScaleY(104), ScaleX(190), ScaleY(28));
+    CopyButton.Caption := 'Copia codice SHA-256';
+    CopyButton.OnClick := @CopyFingerprint;
+    FingerprintStatus := TNewStaticText.Create(Dialog);
+    FingerprintStatus.Parent := Dialog;
+    FingerprintStatus.Left := ScaleX(16);
+    FingerprintStatus.Top := ScaleY(74);
+    CloseButton := TNewButton.Create(Dialog);
+    CloseButton.Parent := Dialog;
+    CloseButton.SetBounds(Dialog.ClientWidth - ScaleX(110), ScaleY(104), ScaleX(94), ScaleY(28));
+    CloseButton.Caption := 'Chiudi';
+    CloseButton.Cancel := True;
+    CloseButton.ModalResult := mrOk;
+    Dialog.ShowModal;
+  finally
+    Dialog.Free;
+  end;
+end;
+
 procedure ExportActivation(Sender: TObject);
 var
   FileName: string;
@@ -144,7 +195,7 @@ begin
   if Exec(ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe'),
     'setup-request ' + AddQuotes(Trim(LicenseAllowedUserEdit.Text)) + ' ' + AddQuotes(FileName),
     '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
-    MsgBox('Invia la richiesta al fornitore e conferma separatamente il codice SHA-256:' + #13#10 + GetSHA256OfFile(FileName), mbInformation, MB_OK)
+    ShowFingerprint(Uppercase(GetSHA256OfFile(FileName)))
   else
     MsgBox('Impossibile esportare la richiesta. Verifica utente e chiave locale.', mbError, MB_OK);
 end;
