@@ -43,6 +43,7 @@ public sealed class InstallerProvisioningTests(ProvisioningKeys keys) : IClassFi
         using var lab = new Lab(keys);
         lab.Setup.Prepare(lab.Root, null);
         var request = lab.Export();
+        Assert.Throws<CryptographicException>(() => lab.Setup.MigrationPassword());
         Assert.NotNull(request.Data.TrialEnvelope);
         Assert.Equal(request, lab.Setup.Export());
         var original = lab.Resolve(lab.Root);
@@ -52,6 +53,7 @@ public sealed class InstallerProvisioningTests(ProvisioningKeys keys) : IClassFi
         var converted = lab.Stage();
         lab.Setup.Prepare(converted, path);
         Assert.True(original == lab.Resolve(converted));
+        Assert.True(original == lab.At(converted).MigrationPassword());
         Assert.True(LocalLicenseValidator.ValidateFile(Path.Combine(converted, "license.dat"),
             LocalLicenseDefaults.ProductName, Machine, User, keys.License.ExportSubjectPublicKeyInfoPem()).IsValid);
         var repair = lab.Stage();

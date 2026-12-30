@@ -170,6 +170,27 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
         return rsa;
     }
 
+    internal string MigrationPassword()
+    {
+        Check(LocalLicenseValidator.ValidateFile(Path.Combine(root, "license.dat"),
+            LocalLicenseDefaults.ProductName, machine, user, issuer).IsValid);
+        var (secret, binding) = Existing();
+        Check(binding is { Trial: null } && binding.CustomerId != Guid.Empty);
+        var password = Unprotect(secret.Payload);
+        try { return Encoding.UTF8.GetString(password); }
+        finally { CryptographicOperations.ZeroMemory(password); }
+    }
+
+    internal static string InstalledMigrationPassword()
+    {
+        using var signer = Anchor("ProvisioningSigner");
+        using var recovery = Anchor("RecoveryRecipient");
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return new InstallerProvisioning(Path.GetDirectoryName(Path.GetDirectoryName(
+            EncryptionKeyResolver.DefaultLocalKeyFilePath))!, new RegistryMachineIdProvider().GetMachineId() ?? "",
+            identity.Name, LocalLicenseDefaults.PublicKeyPem, signer, recovery, true).MigrationPassword();
+    }
+
     internal static int Run(string[] args)
     {
         try

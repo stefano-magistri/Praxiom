@@ -5,7 +5,7 @@ param(
     [string]$Suite
 )
 $ErrorActionPreference = 'Stop'
-$expected = @{ Unit = 199; PortableIntegration = 111; Windows = 358 }
+$expected = @{ Unit = 199; PortableIntegration = 122; Windows = 369 }
 $filters = @{ Unit = 'Category=Unit'; PortableIntegration = 'Category=Integration&OS!=Windows' }
 $solution = @('test', 'Praxiom.slnx', '-c', 'Release', '--no-build')
 $work = [IO.Directory]::CreateTempSubdirectory('praxiom-results-')

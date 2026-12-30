@@ -2,6 +2,9 @@ using Praxiom.LicenseGenerator;
 using Praxiom.Services.Licensing;
 using Microsoft.Win32;
 
+if (args is ["migrate-historical", var source, var destination])
+    return OperatingSystem.IsWindows() ? HistoricalMigration.Run(source, destination) : 1;
+
 if (args is ["setup-request" or "setup-check" or "setup-stage", ..])
     return OperatingSystem.IsWindows() ? InstallerProvisioning.Run(args) : 1;
 

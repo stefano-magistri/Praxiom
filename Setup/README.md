@@ -89,3 +89,5 @@ On disposable Windows Sandbox instances only, run the following from elevated Wi
 
 - Treat these files as behavior-sensitive deployment assets.
 - Do not change argument names, exit-code meanings, or the service/install order casually; the Inno Setup script and helper tooling depend on them.
+
+See the [controlled historical database migration and rollback checklist](historical-migration.md) for encrypted v_0.9.0 POC installations.
