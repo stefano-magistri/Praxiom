@@ -15,6 +15,13 @@ $reconfigured = $false
 $stopped = $false
 $oldBrowser = [Environment]::GetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH','Machine')
 
+function Write-Phase([string]$marker) {
+    if ($env:PRAXIOM_WIZARD -eq '1') {
+        try { [IO.File]::AppendAllText("$PSScriptRoot\install.progress", $marker + [Environment]::NewLine) }
+        catch { Write-Warning 'Progress unavailable' }
+    } else { Write-Output $marker }
+}
+
 function Check-Database($path) {
     & $helper check-db $path "$stage\secrets\encryption-key.json"
     if ($LASTEXITCODE -ne 0) { throw 'Database incompatible' }
@@ -64,32 +71,40 @@ function Wait-Ready([uri]$endpoint) {
 }
 
 try {
-    Write-Output 'PRAXIOM:PREPARE'
+    Write-Phase 'PRAXIOM:PREPARE'
     $step = 'Preparazione della configurazione protetta'
     if (Test-Path -LiteralPath "$root\secrets" -PathType Leaf) { throw 'Invalid secrets directory' }
     New-Item -ItemType Directory -Path "$stage\secrets",$previous -Force | Out-Null
     # DPAPI LocalMachine relies on filesystem access control. Protect rollback copies too.
     & icacls $work /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
     if ($LASTEXITCODE) { throw 'Cannot secure staging directory' }
-    Write-Output 'PRAXIOM:EXTRACT'
+    Write-Phase 'PRAXIOM:EXTRACT'
     $step = 'Estrazione del pacchetto'
     & "$PSScriptRoot\7z.exe" x "$PSScriptRoot\Service.7z" "-o$stage" -y | Out-Null
     if ($LASTEXITCODE -ne 0 -or !(Test-Path "$stage\Praxiom.App.exe")) { throw 'Package extraction failed' }
 
-    Write-Output 'PRAXIOM:CONFIG'
+    Write-Phase 'PRAXIOM:CONFIG'
     $step = 'Configurazione utente'
     $config = "$stage\appsettings.Production.json"
     $settings = Get-Content -Raw -Encoding UTF8 $config | ConvertFrom-Json
     $settings.Authentication.AllowedUsername = $env:allowedUsername
     $settings | ConvertTo-Json -Depth 32 | Set-Content -Encoding UTF8 $config
-    Write-Output 'PRAXIOM:VERIFY'
+    Write-Phase 'PRAXIOM:VERIFY'
     $step = 'Verifica del database locale e della configurazione protetta'
     & $helper setup-stage $env:allowedUsername $stage
     if ($LASTEXITCODE -ne 0) { throw 'Provisioning failed' }
     Copy-Item "$PSScriptRoot\backup_script.ps1","$PSScriptRoot\restore_script.ps1" $stage
 
+    if ($env:newDatabase -eq '1' -or $env:skipAutoDbRestore -eq '1') {
+        if (!(Test-Path "$stage\license.dat" -PathType Leaf)) { throw 'Licence required' }
+        if ((Test-Path "$root\secrets\encryption-key.json") -and !(Test-Path "$root\license.dat")) {
+            throw 'Preserve trial data during conversion'
+        }
+    }
+    if ($env:newDatabase -eq '1' -and !(Test-Path "$root\license.dat")) { throw 'Existing licence required' }
+
     if ($env:skipAutoDbRestore -eq '1') {
-        Write-Output 'PRAXIOM:BACKUP'
+        Write-Phase 'PRAXIOM:BACKUP'
         $step = 'Verifica del backup selezionato'
         $source = (Resolve-Path -LiteralPath $env:PRAXIOM_RESTORE_SOURCE).Path
         if ($source -eq "$root\app.db") { throw 'Choose a separate offline backup' }
@@ -101,7 +116,7 @@ try {
         Check-Database "$work\restore.db"
     }
 
-    Write-Output 'PRAXIOM:STOP'
+    Write-Phase 'PRAXIOM:STOP'
     $step = 'Arresto del servizio precedente'
     $old = Get-CimInstance Win32_Service -Filter "Name='$service'"
     if ($old -and $old.State -ne 'Stopped') {
@@ -115,12 +130,14 @@ try {
 
     # Never overlay stale backup sidecars on a live database, or replace a good
     # local copy with a fresh trial while an explicit restore is pending.
-    Write-Output 'PRAXIOM:VERIFY'
+    $databaseResult = 'CREATED'
+    Write-Phase 'PRAXIOM:VERIFY'
     $step = 'Verifica del database locale e della chiave'
     foreach ($name in 'app.db','app_unencrypted.db') {
         $source = "$root\$name"
         if (!(Test-Path $source)) { $source = "$backup\$name" }
         if (!(Test-Path $source)) { continue }
+        if ($env:newDatabase -ne '1') { $databaseResult = 'PRESERVED' }
         if (Test-Path "$source-journal") { throw 'Unresolved journal' }
         Copy-Item $source "$stage\$name"
         if (Test-Path "$source-wal") { Copy-Item "$source-wal" "$stage\$name-wal" }
@@ -131,6 +148,18 @@ try {
         }
     }
 
+    if ($env:newDatabase -eq '1') {
+        # Only move validated, checkpointed staging copies. The originals stay in the rollback set.
+        foreach ($name in 'app.db','app_unencrypted.db') {
+            $candidate = "$stage\$name"
+            if (!(Test-Path -LiteralPath $candidate)) { continue }
+            if ((Test-Path "$candidate-wal") -and (Get-Item "$candidate-wal").Length) { throw 'Incomplete checkpoint' }
+            $snapshot = Join-Path $backup "$([IO.Path]::GetFileNameWithoutExtension($name))_pre_new_$([guid]::NewGuid()).db"
+            [IO.File]::Move($candidate, $snapshot)
+            foreach ($suffix in '-wal','-shm') { [IO.File]::Delete("$candidate$suffix") }
+        }
+    }
+
     if (!(Test-Path -LiteralPath "$root\secrets")) {
         New-Item -ItemType Directory -Path "$root\secrets" | Out-Null
         & icacls "$root\secrets" /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${env:allowedUsername}:(OI)(CI)RX" | Out-Null
@@ -138,7 +167,7 @@ try {
     }
 
     # Keep the original bytes of every affected file until service startup and restore succeed.
-    Write-Output 'PRAXIOM:FILES'
+    Write-Phase 'PRAXIOM:FILES'
     $files = @(Get-ChildItem $stage -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($stage.Length+1) })
     $files += 'license.dat','app.db','app.db-wal','app.db-shm','app_unencrypted.db','app_unencrypted.db-wal','app_unencrypted.db-shm'
     foreach ($name in ($files | Sort-Object -Unique)) {
@@ -155,47 +184,56 @@ try {
         } else { [IO.File]::Delete($target) }
     }
 
-    Write-Output 'PRAXIOM:BROWSER'
+    Write-Phase 'PRAXIOM:BROWSER'
     $step = 'Configurazione Playwright'
     $env:PLAYWRIGHT_BROWSERS_PATH = "$root\ms-playwright"
     [Environment]::SetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH',$env:PLAYWRIGHT_BROWSERS_PATH,'Machine')
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$root\playwright.ps1" install chromium
     if ($LASTEXITCODE -ne 0) { Write-Warning 'Chromium installation failed' }
 
-    Write-Output 'PRAXIOM:SERVICE'
+    Write-Phase 'PRAXIOM:SERVICE'
     $step = 'Creazione del servizio'
     $command = '"{0}\Praxiom.App.exe" --urls "{1}"' -f $root,$env:appUrl
     if (!$old) {
         New-Service -Name $service -DisplayName 'Praxiom App' -StartupType Automatic -Description 'Praxiom medical management application' -BinaryPathName $command | Out-Null
         $created = $true
     } elseif ($old.PathName -cne $command) {
-        Write-Output 'PRAXIOM:SERVICE'
+        Write-Phase 'PRAXIOM:SERVICE'
         $step = 'Aggiornamento del servizio'
         Set-ServiceCommand $command
         $reconfigured = $true
     }
-    Write-Output 'PRAXIOM:START'
+    Write-Phase 'PRAXIOM:START'
     $step = 'Avvio del servizio'
     Start-Service $service
     Wait-Ready $env:appUrl
     if ($env:skipAutoDbRestore -eq '1') {
-        Write-Output 'PRAXIOM:RESTORE'
+        Write-Phase 'PRAXIOM:RESTORE'
         $step = 'Ripristino del database'
         & "$PSScriptRoot\restore_script.ps1" -BackupPath "$work\restore.db"
         Wait-Ready $env:appUrl
+        $databaseResult = 'RESTORED'
     }
 
-    Write-Output 'PRAXIOM:TASK'
+    Write-Phase 'PRAXIOM:TASK'
     $step = 'Registrazione del backup pianificato'
     & schtasks /Create /TN 'Praxiom Online Backup' /TR "$root\Praxiom.App.exe --online-backup" /SC DAILY /ST 20:00 /RU $env:allowedUsername /RL HIGHEST /IT /F
     if ($LASTEXITCODE -ne 0) { throw 'Backup task registration failed' }
     if (Get-ScheduledTask -TaskName 'DottoressaIorio Daily Backup' -ErrorAction SilentlyContinue) {
         & schtasks /Delete /TN 'DottoressaIorio Daily Backup' /F
     }
+    if ($env:PRAXIOM_WIZARD -eq '1') {
+        $step = 'Verifica finale'
+        if ((Get-Service $service).Status -ne 'Running' -or (Get-Item -LiteralPath "$root\app.db").Length -eq 0) {
+            throw 'Database or service not ready'
+        }
+        $licenseResult = if (Test-Path -LiteralPath "$root\license.dat" -PathType Leaf) { 'LICENSED' } else { 'TRIAL' }
+        Set-Content "$PSScriptRoot\install.outcome" "$licenseResult|$databaseResult" -Encoding ASCII
+    }
     Set-Content $status 'SUCCESS' -Encoding ASCII
 } catch {
     $message = "ERROR: $step ($($_.Exception.GetType().Name))"
-    Write-Output 'PRAXIOM:RECOVERY'
+    Write-Phase 'PRAXIOM:RECOVERY'
     $outcome = 'BEFORE_CHANGE'
     try {
         if ($changed.Count) {
@@ -219,7 +257,8 @@ try {
             [Environment]::SetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH',$oldBrowser,'Machine')
         }
         if ($stopped) { Start-Service $service; Wait-Ready $oldUrl }
-        if ($changed.Count) { $outcome = 'FILES_VERIFIED' }
+        if ($changed.Count -and $stopped) { $outcome = 'RECOVERED' }
+        elseif ($changed.Count) { $outcome = 'FILES_VERIFIED' }
         elseif ($stopped) { $outcome = 'SERVICE_VERIFIED' }
     } catch {
         $keep = $true

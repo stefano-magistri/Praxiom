@@ -6,6 +6,7 @@ set "allowedUsername="
 set "appUrl=http://localhost:5000"
 set "licenseFile="
 set "skipAutoDbRestore=0"
+set "newDatabase=0"
 set "scriptDir=%~dp0"
 set "logFile=%~dp0install.log"
 set "statusFile=%~dp0install.status"
@@ -57,6 +58,11 @@ if /I "%~1"=="--license-file" (
     shift
     goto parseArgs
 )
+if /I "%~1"=="--new-database" (
+    set "newDatabase=1"
+    shift
+    goto parseArgs
+)
 if /I "%~1"=="--skip-auto-db-restore" (
     set "skipAutoDbRestore=1"
     shift
@@ -84,8 +90,13 @@ if not exist "%licenseValidatorExe%" (
         set "licenseValidatorExe=%scriptDir%tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"
     )
 )
-rem A trial install must always recover the locally preserved database.
-if not defined licenseFile set "skipAutoDbRestore=0"
+rem Never downgrade a requested restore to an empty trial.
+if "%skipAutoDbRestore%"=="1" if not defined PRAXIOM_RESTORE_SOURCE exit /b 1
+if "%skipAutoDbRestore%"=="1" if "%newDatabase%"=="1" exit /b 1
+if "%skipAutoDbRestore%"=="1" if not defined licenseFile (
+    "%licenseValidatorExe%" setup-installed "%allowedUsername%" >nul 2>&1
+    if errorlevel 1 exit /b 1
+)
 echo %appUrl% | findstr /I "://">nul
 if errorlevel 1 set "appUrl=http://%appUrl%"
 >> "%logFile%" echo [%date% %time%] Parsed arguments. interactive=%interactive% appUrl=%appUrl% skipAutoDbRestore=%skipAutoDbRestore% licenseFile=%licenseFile%

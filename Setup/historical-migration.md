@@ -21,6 +21,16 @@ For a simulation that is already licensed, rebuild using the **same** QA profile
 4. Check that the destination has no competing clinical work. Preserve any existing destination backup outside retention. Review backup and OneDrive destinations before running the existing backup script. Use an encrypted, access-restricted local working folder outside Git, sync folders and the app directory. Allow space for the cold input, staged copies, rollback and backups.
 5. Transfer the cold set to the input directory below. Run elevated Windows PowerShell **as the licensed user**. Use the matching standalone executable from the same build. Supply only paths on the command line.
 
+## Graphical migration
+
+1. Run the matching **PraxiomMigration-SIMULATION.exe** or **PraxiomMigration-PRODUCTION.exe** without arguments as administrator under the licensed user's account. Keep the original file name. Setup, the migration tool and the installed public trust receipt must match.
+2. Under **Database originale**, select the complete offline copy. **Cartella di destinazione** suggests a new sibling directory. Browse for another protected parent or enter an unused full directory path outside the installation. Avoid sync folders, links, shared and removable work areas.
+3. Enter the original DottoressaIorio **EncryptionKey** in the masked field. Select **Avvia migrazione**. The utility obtains the customer's key from the licensed installation. **Mostra dettagli** displays phase names only.
+4. Compare the verified patient, therapy and template totals, including archived rows. Select **Apri cartella** and note the location of the new `app.db`. If verification fails, stop and preserve the complete original. Never restore a partial output.
+5. Back up the current installation before cutover. Reopen the paired installer and select **Aggiorna o ripara Praxiom → Ripristina da un backup**. Choose the verified output, review the summary and confirm replacement. Check the results and retain recovery copies as described below. Do not also execute the manual restore for the same cutover.
+
+## Command-line alternative
+
 ~~~powershell
 $ErrorActionPreference = 'Stop'
 $app = 'C:\ProgramData\Praxiom'

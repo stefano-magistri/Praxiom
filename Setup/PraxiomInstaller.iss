@@ -21,7 +21,7 @@ DefaultDirName={commonappdata}\Praxiom
 DefaultGroupName={#MyAppName}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
-DisableReadyPage=yes
+DisableReadyPage=no
 PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
@@ -31,6 +31,9 @@ OutputBaseFilename=PraxiomSetup
 Compression=lzma2
 SolidCompression=no
 WizardStyle=modern
+WizardSizePercent=110,115
+WizardImageFile=..\Praxiom.App\wwwroot\android-chrome-512x512.png
+WizardSmallImageFile=..\Praxiom.App\wwwroot\android-chrome-192x192.png
 AllowCancelDuringInstall=no
 SetupIconFile=..\Praxiom.App\wwwroot\favicon.ico
 UninstallDisplayIcon={app}\Praxiom.App.exe
@@ -40,7 +43,9 @@ Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 
 [Files]
 Source: "..\Praxiom.App\wwwroot\favicon.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "tmp\Service.7z"; DestDir: "{app}\_setup"; Flags: ignoreversion nocompression
+Source: "tmp\parts\Service.7z.*"; Flags: dontcopy nocompression
+Source: "tmp\parts\setup-helper.exe.*"; Flags: dontcopy
+Source: "{tmp}\Service.7z"; DestDir: "{app}\_setup"; ExternalSize: {#ServiceSize}; Flags: external ignoreversion
 Source: "7z.exe"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "7z.dll"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "install.bat"; DestDir: "{app}\_setup"; Flags: ignoreversion
@@ -48,12 +53,11 @@ Source: "configure.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "uninstall.bat"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "backup_script.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
 Source: "restore_script.ps1"; DestDir: "{app}\_setup"; Flags: ignoreversion
-Source: "tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"; DestDir: "{app}\_setup"; DestName: "setup-helper.exe"; Flags: ignoreversion
-Source: "tmp\LicenseValidator\Praxiom.LicenseGenerator.exe"; Flags: dontcopy
+Source: "{tmp}\setup-helper.exe"; DestDir: "{app}\_setup"; ExternalSize: {#HelperSize}; Flags: external ignoreversion
 Source: "tmp\LicenseValidator\migration-trust.sha256"; DestDir: "{app}\_setup"; Flags: ignoreversion
 
 [Run]
-Filename: "{code:GetConfiguredUrl}"; Description: "Apri l'applicazione al termine dell'installazione"; Flags: postinstall shellexec nowait skipifsilent; Check: ShouldOpenInstalledApplication
+Filename: "{code:GetConfiguredUrl}"; Description: "Avvia Praxiom"; Flags: postinstall shellexec nowait skipifsilent; Check: ShouldOpenInstalledApplication
 
 [UninstallRun]
 Filename: "{app}\_setup\uninstall.bat"; Parameters: "{code:GetUninstallParams}"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "DottoressaIorioAppUninstall"
@@ -65,7 +69,7 @@ Name: "{autodesktop}\Praxiom Web"; Filename: "{code:GetConfiguredUrl}"; IconFile
 
 [Code]
 const
-  ExistingInstallUninstallRegKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{A53D1775-E8B2-4E8D-9FB3-52312AA1E7A4}_is1';
+  { Paths and licence identifiers are never shown in progress diagnostics. }
   DefaultServicePort = '5000';
 
 var
@@ -74,24 +78,26 @@ var
   ValidatedLicensePath: string;
   RestoreOptionPage: TInputOptionWizardPage;
   RestoreFilePage: TInputFileWizardPage;
-  Activate, Preserve: TNewRadioButton;
-  DetailsButton: TNewButton;
+  Journey: TInputOptionWizardPage;
+  RequestPage, SavedPage, ValidPage, CheckedPage: TOutputMsgWizardPage;
+  ExistingData, ExistingLicense, ExistingTrial, UsingInstalled, Installing, Configured: Boolean;
+  MachineId, AllowedUsername: string;
+  NextLeft, NextWidth, BackLeft: Integer;
+  DetailsButton, CopyButton: TNewButton;
+  ChoiceButtons: array[0..2] of TNewRadioButton;
+  SummaryLabels, SummaryValues: array[0..4] of TNewStaticText;
+  SavedName: TNewStaticText;
+  SavedLocation: TNewEdit;
+  ExportedFile, DatabaseOutcome, LicenseOutcome: string;
+  CancelLeft: Integer;
   Details: TNewMemo;
   Busy, CouldCancel: Boolean;
-  LicenseMachineIdLabel: TNewStaticText;
-  LicenseAllowedUserLabel: TNewStaticText;
-  FingerprintEdit: TNewEdit;
-  FingerprintStatus: TNewStaticText;
-  LicenseMachineIdEdit: TNewEdit;
-  LicenseAllowedUserEdit: TNewEdit;
   InstallFailed: Boolean;
 
 function InitializeSetup(): Boolean; forward;
 function GetMachineId(Value: string): string; forward;
 function GetAllowedUsername(Value: string): string; forward;
 
-function TryGetExistingUninstaller(var UninstallCommand: string): Boolean; forward;
-function PromptForExistingInstallAction(const UninstallCommand: string): Boolean; forward;
 function IsValidServiceUrl(const Url: string): Boolean; forward;
 function ExtractPortFromUrl(const Url: string): Integer; forward;
 function IsPortInUse(PortValue: Integer): Boolean; forward;
@@ -103,8 +109,6 @@ function ValidateBackup(): Boolean; forward;
 function ShouldOpenInstalledApplication(): Boolean; forward;
 
 function InitializeSetup(): Boolean;
-var
-  ExistingUninstaller: string;
 begin
   Result := True;
 
@@ -116,15 +120,12 @@ begin
     Exit;
   end;
   #endif
-  if not TryGetExistingUninstaller(ExistingUninstaller) then
-    Exit;
 
-  Result := PromptForExistingInstallAction(ExistingUninstaller);
 end;
 
 procedure ResetRestoreSelection(Sender: TObject);
 begin
-  if Trim(LicensePage.Values[0]) <> '' then Activate.Checked := True;
+  UsingInstalled := False;
   ValidatedLicensePath := '';
   RestoreOptionPage.SelectedValueIndex := 0;
   RestoreFilePage.Values[0] := '';
@@ -132,27 +133,41 @@ end;
 
 function HasValidatedLicense(): Boolean;
 begin
-  Result := (ValidatedLicensePath <> '') and
-    (ValidatedLicensePath = Trim(LicensePage.Values[0]));
+  Result := UsingInstalled or ((ValidatedLicensePath <> '') and
+    (ValidatedLicensePath = Trim(LicensePage.Values[0])));
 end;
 
-procedure ChoosePreserve(Sender: TObject);
+function StartFresh(): Boolean;
 begin
-  if Preserve.Checked then LicensePage.Values[0] := '';
+  Result := ExistingData and ExistingLicense and HasValidatedLicense() and
+    (RestoreOptionPage.SelectedValueIndex = 2);
+end;
+
+procedure CopyDetails(Sender: TObject);
+begin
+  Details.SelectAll;
+  SendMessage(Details.Handle, $0301, 0, 0);
 end;
 
 procedure ToggleDetails(Sender: TObject);
 begin
   Details.Visible := not Details.Visible;
+  CopyButton.Visible := Details.Visible;
   if Details.Visible then DetailsButton.Caption := 'Nascondi dettagli'
   else DetailsButton.Caption := 'Mostra dettagli';
 end;
 
 procedure Phase(const Title, Activity: string);
 begin
-  WizardForm.PageNameLabel.Caption := Title;
-  WizardForm.PageDescriptionLabel.Caption := Activity;
-  LicenseProgressPage.SetText(Activity, '');
+  if Installing then begin
+    WizardForm.PageNameLabel.Caption := 'Installazione di Praxiom';
+    WizardForm.PageDescriptionLabel.Caption := '';
+    LicenseProgressPage.SetText('Installazione di Praxiom in corso. Attendere prego…', '');
+  end else begin
+    WizardForm.PageNameLabel.Caption := Title;
+    WizardForm.PageDescriptionLabel.Caption := '';
+    LicenseProgressPage.SetText(Activity, '');
+  end;
   Details.Lines.Add(GetDateTimeString('hh:nn:ss', ':', ':') + '  ' + Title + ' - ' + Activity);
   LicenseProgressPage.Animate;
 end;
@@ -160,6 +175,7 @@ end;
 procedure BeginWork(const Title, Activity: string);
 begin
   Busy := True;
+  if Details.Visible then ToggleDetails(nil);
   CouldCancel := WizardForm.CancelButton.Enabled;
   LicenseProgressPage.Show;
   WizardForm.CancelButton.Enabled := False;
@@ -173,6 +189,35 @@ begin
   Busy := False;
 end;
 
+procedure SetupOutput(const Line: string; const Error, FirstLine: Boolean);
+begin
+  { Only known markers may enter the customer-visible history. }
+  if Error then Exit;
+  case Line of
+    'PRAXIOM:PREPARE': Phase('Configurazione', 'Preparazione della configurazione protetta...');
+    'PRAXIOM:EXTRACT': Phase('Estrazione dei file', 'Estrazione del pacchetto applicativo...');
+    'PRAXIOM:CONFIG': Phase('Configurazione', 'Configurazione di Praxiom...');
+    'PRAXIOM:VERIFY': Phase('Verifica del database', 'Controllo dei dati locali...');
+    'PRAXIOM:BACKUP': Phase('Verifica del database', 'Controllo del backup selezionato...');
+    'PRAXIOM:STOP': Phase('Servizio Windows', 'Arresto del servizio precedente...');
+    'PRAXIOM:FILES': Phase('Installazione', 'Installazione dei file...');
+    'PRAXIOM:BROWSER': Phase('Configurazione', 'Preparazione del browser per la stampa...');
+    'PRAXIOM:SERVICE': Phase('Servizio Windows', 'Configurazione del servizio...');
+    'PRAXIOM:START': Phase('Servizio Windows', 'Avvio e verifica del servizio...');
+    'PRAXIOM:RESTORE': Phase('Ripristino del database', 'Ripristino dei dati dal backup...');
+    'PRAXIOM:TASK': Phase('Configurazione', 'Pianificazione del backup automatico...');
+    'PRAXIOM:RECOVERY': Phase('Recupero', 'Verifica dello stato precedente...');
+  end;
+end;
+
+#include "Responsive.iss"
+
+procedure EnsureHelper;
+begin
+  if not FileExists(ExpandConstant('{tmp}\setup-helper.exe')) then
+    Unpack('setup-helper.exe', {#HelperParts});
+end;
+
 procedure ReportFailure(const MessageText: string; Code: Integer);
 begin
   Details.Lines.Add('Errore - codice ' + IntToStr(Code));
@@ -183,63 +228,36 @@ end;
 
 procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
 begin
-  if Busy then Cancel := False;
-end;
-
-procedure CopyFingerprint(Sender: TObject);
-begin
-  FingerprintEdit.SelectAll;
-  SendMessage(FingerprintEdit.Handle, $0301, 0, 0); { WM_COPY }
-  FingerprintStatus.Caption := 'Codice copiato negli appunti.';
-end;
-
-procedure ShowFingerprint(const Fingerprint: string);
-var
-  Dialog: TSetupForm;
-  Note: TNewStaticText;
-  CopyButton, CloseButton: TNewButton;
-begin
-  Dialog := CreateCustomForm(ScaleX(610), ScaleY(150), False, True);
-  try
-    Dialog.Caption := 'Conferma richiesta di attivazione';
-    Dialog.Position := poScreenCenter;
-    Note := TNewStaticText.Create(Dialog);
-    Note.Parent := Dialog;
-    Note.Left := ScaleX(16);
-    Note.Top := ScaleY(14);
-    Note.Caption := 'Invia la richiesta al fornitore e conferma il codice SHA-256 tramite un canale separato.';
-    FingerprintEdit := TNewEdit.Create(Dialog);
-    FingerprintEdit.Parent := Dialog;
-    FingerprintEdit.SetBounds(ScaleX(16), ScaleY(40), Dialog.ClientWidth - ScaleX(32), ScaleY(24));
-    FingerprintEdit.ReadOnly := True;
-    FingerprintEdit.Text := Fingerprint;
-    CopyButton := TNewButton.Create(Dialog);
-    CopyButton.Parent := Dialog;
-    CopyButton.SetBounds(ScaleX(16), ScaleY(104), ScaleX(190), ScaleY(28));
-    CopyButton.Caption := 'Copia codice SHA-256';
-    CopyButton.OnClick := @CopyFingerprint;
-    FingerprintStatus := TNewStaticText.Create(Dialog);
-    FingerprintStatus.Parent := Dialog;
-    FingerprintStatus.Left := ScaleX(16);
-    FingerprintStatus.Top := ScaleY(74);
-    CloseButton := TNewButton.Create(Dialog);
-    CloseButton.Parent := Dialog;
-    CloseButton.SetBounds(Dialog.ClientWidth - ScaleX(110), ScaleY(104), ScaleX(94), ScaleY(28));
-    CloseButton.Caption := 'Chiudi';
-    CloseButton.Cancel := True;
-    CloseButton.ModalResult := mrOk;
-    Dialog.ShowModal;
-  finally
-    Dialog.Free;
+  if Busy then Cancel := False
+  else if (CurPageID = SavedPage.ID) and (ExportedFile <> '') then begin
+    Cancel := True;
+    Confirm := False;
+  end else if Confirm and not WizardSilent then begin
+    Confirm := False;
+    Cancel := TaskDialogMsgBox('Chiudere il programma di installazione?',
+      'L’installazione non è stata completata.', mbConfirmation, MB_YESNO, ['Sì', 'No'], IDNO) = IDYES;
   end;
 end;
 
-procedure ExportActivation(Sender: TObject);
+function RecordExport(const FileName: string; Code: Integer): Boolean;
+begin
+  ExportedFile := '';
+  Result := (Code = 0) and FileExists(FileName);
+  if Result then begin
+    ExportedFile := FileName;
+    SavedName.Caption := ExtractFileName(FileName);
+    SavedLocation.Text := ExtractFileDir(FileName);
+  end;
+end;
+
+function ExportActivation(): Boolean;
 var
   FileName: string;
   Code: Integer;
 begin
+  Result := False;
   if Busy then Exit;
+  ExportedFile := '';
   FileName := 'activation-request.json';
   if not GetSaveFileName('Esporta richiesta di attivazione', FileName, '',
     'Richiesta (*.json)|*.json', 'json') then Exit;
@@ -249,28 +267,79 @@ begin
   end;
   BeginWork('Richiesta di licenza', 'Generazione della richiesta di attivazione...');
   try
-    if not FileExists(ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe')) then
-      ExtractTemporaryFile('Praxiom.LicenseGenerator.exe');
-    if not Exec(ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe'),
-      'setup-request ' + AddQuotes(Trim(LicenseAllowedUserEdit.Text)) + ' ' + AddQuotes(FileName),
-      '', SW_HIDE, ewWaitUntilTerminated, Code) then Code := -1;
+    EnsureHelper;
+    if not RunChild(ExpandConstant('{tmp}\setup-helper.exe'),
+      'setup-request ' + AddQuotes(AllowedUsername) + ' ' + AddQuotes(FileName),
+      ExpandConstant('{tmp}'), '', Code) then Code := -1;
   finally
     EndWork;
   end;
-  if Code = 0 then
-    ShowFingerprint(Uppercase(GetSHA256OfFile(FileName)))
-  else
+  Result := RecordExport(FileName, Code);
+  if not Result then
     ReportFailure('Impossibile esportare la richiesta. Verifica utente e chiave locale.', Code);
+end;
+
+function PageText(Parent: TWinControl; const Text: string; X, Y, W, H: Integer): TNewStaticText;
+begin
+  Result := TNewStaticText.Create(WizardForm);
+  Result.Parent := Parent;
+  Result.AutoSize := False;
+  Result.SetBounds(X, Y, W, H);
+  Result.ShowAccelChar := False;
+  Result.WordWrap := True;
+  Result.Caption := Text;
+end;
+
+procedure ChooseJourney(Sender: TObject);
+var
+  I: Integer;
+begin
+  for I := 0 to 2 do
+    if Sender = ChoiceButtons[I] then Journey.SelectedValueIndex := I;
+end;
+
+procedure FormatJourney;
+var
+  I, Y, W: Integer;
+  Description: string;
+  Note: TNewStaticText;
+begin
+  Journey.CheckListBox.Visible := False;
+  W := Journey.SurfaceWidth;
+  for I := 0 to 2 do begin
+    Y := ScaleY(38 + I * 65);
+    ChoiceButtons[I] := TNewRadioButton.Create(Journey);
+    ChoiceButtons[I].Parent := Journey.Surface;
+    ChoiceButtons[I].SetBounds(ScaleX(8), Y, W - ScaleX(16), ScaleY(24));
+    ChoiceButtons[I].Caption := Journey.CheckListBox.Items[I];
+    ChoiceButtons[I].Font.Style := [fsBold];
+    ChoiceButtons[I].Font.Size := 10;
+    ChoiceButtons[I].OnClick := @ChooseJourney;
+    if I = 0 then Description := 'Attiva Praxiom con il file ricevuto dal fornitore.'
+    else if I = 1 then Description := 'Esporta la richiesta da inviare al fornitore.'
+    else if ExistingLicense then Description := 'Mantieni la licenza e i dati già presenti.'
+    else if ExistingTrial then Description := 'Mantieni i dati e la scadenza della prova.'
+    else Description := 'Prova il programma per 7 giorni.';
+    Note := PageText(Journey.Surface, Description, ScaleX(27), Y + ScaleY(26), W - ScaleX(32), ScaleY(34));
+    Note.Font.Color := $63574B;
+  end;
+  ChoiceButtons[Journey.SelectedValueIndex].Checked := True;
 end;
 
 procedure InitializeWizard;
 var
   DomainName: string;
-  MachineId: string;
-  AllowedUsername: string;
-  ExistingData: Boolean;
-  ExportButton: TNewButton;
+  Intro: string;
+  I: Integer;
+  HintText: TNewStaticText;
 begin
+  WizardForm.PageNameLabel.Font.Color := $A85A0D;
+  WizardForm.WizardBitmapImage2.Height := WizardForm.WizardBitmapImage2.Width;
+  WizardForm.WizardBitmapImage2.Top := ScaleY(24);
+  CancelLeft := WizardForm.CancelButton.Left;
+  NextLeft := WizardForm.NextButton.Left;
+  NextWidth := WizardForm.NextButton.Width;
+  BackLeft := WizardForm.BackButton.Left;
   // The wizard captures the exact machine/user pair that must match the generated local license.
   DomainName := GetEnv('USERDOMAIN');
   if Trim(DomainName) = '' then
@@ -287,71 +356,68 @@ begin
     FileExists(ExpandConstant('{commonappdata}\Praxiom\app_unencrypted.db')) or
     FileExists(ExpandConstant('{commonappdata}\Praxiom\_db_backup\app.db')) or
     FileExists(ExpandConstant('{commonappdata}\Praxiom\_db_backup\app_unencrypted.db'));
-  LicensePage := CreateInputFilePage(wpWelcome, 'Licenza di Praxiom',
-    'Scegli come continuare oppure esporta una richiesta per il fornitore.', '');
-  LicensePage.Add('', 'File licenza (*.dat)|*.dat|Tutti i file (*.*)|*.*', '.dat');
+  ExistingLicense := FileExists(ExpandConstant('{commonappdata}\Praxiom\license.dat'));
+  ExistingTrial := not ExistingLicense and (ExistingData or
+    FileExists(ExpandConstant('{commonappdata}\Praxiom\secrets\encryption-key.json')));
+  if ExistingLicense or ExistingTrial then
+    Intro := 'Per disinstallare Praxiom usa Impostazioni > App > App installate di Windows.'
+  else Intro := 'Seleziona una delle tre opzioni e premi Avanti.';
+  Journey := CreateInputOptionPage(wpWelcome, 'Attivazione Praxiom', 'Scegli come continuare.', Intro, True, False);
+  if ExistingLicense then Journey.Add('Aggiorna la licenza')
+  else Journey.Add('Ho già una licenza');
+  Journey.Add('Richiedi una licenza');
+  if ExistingLicense then Journey.Add('Aggiorna o ripara Praxiom')
+  else if ExistingTrial then Journey.Add('Continua con la versione di prova')
+  else Journey.Add('Prova gratuitamente Praxiom');
+  RequestPage := CreateOutputMsgPage(Journey.ID, 'Richiedi una licenza', 'Richiesta di attivazione',
+    'Esporta la richiesta su questo computer. Scegli dove salvare il file da inviare al fornitore.');
+  SavedPage := CreateOutputMsgPage(RequestPage.ID, 'Richiesta salvata', 'Invia il file al fornitore per ricevere la tua licenza.', '');
+  SavedName := PageText(SavedPage.Surface, '', 0, ScaleY(16), SavedPage.SurfaceWidth, ScaleY(45));
+  SavedName.Font.Style := [fsBold];
+  SavedName.Font.Color := $A85A0D;
+  SavedName.Font.Size := 11;
+  HintText := PageText(SavedPage.Surface, 'Cartella di salvataggio', 0, ScaleY(68), SavedPage.SurfaceWidth, ScaleY(18));
+  SavedLocation := TNewEdit.Create(SavedPage);
+  SavedLocation.Parent := SavedPage.Surface;
+  SavedLocation.SetBounds(0, ScaleY(90), SavedPage.SurfaceWidth, ScaleY(24));
+  SavedLocation.ReadOnly := True;
+  HintText := PageText(SavedPage.Surface, 'Puoi chiudere il programma di installazione e riaprirlo su questo computer quando ricevi la licenza.',
+    0, ScaleY(134), SavedPage.SurfaceWidth, ScaleY(65));
+  LicensePage := CreateInputFilePage(SavedPage.ID, 'Seleziona la tua licenza',
+    'Seleziona il file ricevuto dal fornitore per questo computer.', '');
+  LicensePage.Add('File di licenza', 'File licenza (*.dat)|*.dat|Tutti i file (*.*)|*.*', '.dat');
   LicensePage.Values[0] := ExpandConstant('{param:LICENSE|}');
-  Activate := TNewRadioButton.Create(LicensePage);
-  Activate.Parent := LicensePage.Surface;
-  Activate.SetBounds(0, 0, LicensePage.SurfaceWidth, ScaleY(20));
-  Activate.Caption := 'Attiva con una licenza';
-  LicensePage.Edits[0].Top := ScaleY(23);
-  LicensePage.Buttons[0].Top := ScaleY(21);
-
-  Preserve := TNewRadioButton.Create(LicensePage);
-  Preserve.Parent := LicensePage.Surface;
-  Preserve.SetBounds(0, ScaleY(53), LicensePage.SurfaceWidth, ScaleY(20));
-  if FileExists(ExpandConstant('{commonappdata}\Praxiom\license.dat')) then
-    Preserve.Caption := 'Mantieni la licenza esistente'
-  else if ExistingData or FileExists(ExpandConstant('{commonappdata}\Praxiom\secrets\encryption-key.json')) then
-    Preserve.Caption := 'Mantieni la configurazione esistente'
-  else Preserve.Caption := 'Inizia una prova gratuita';
-  Preserve.OnClick := @ChoosePreserve;
-  if Trim(LicensePage.Values[0]) = '' then Preserve.Checked := True else Activate.Checked := True;
-
-  ExportButton := TNewButton.Create(LicensePage);
-  ExportButton.Parent := LicensePage.Surface;
-  ExportButton.SetBounds(0, ScaleY(85), ScaleX(200), ScaleY(26));
-  ExportButton.Caption := 'Richiedi una licenza';
-  ExportButton.OnClick := @ExportActivation;
-
-  LicenseMachineIdLabel := TNewStaticText.Create(LicensePage);
-  LicenseMachineIdLabel.Parent := LicensePage.Surface;
-  LicenseMachineIdLabel.Top := ScaleY(126);
-  LicenseMachineIdLabel.Caption := 'ID computer:';
-  LicenseMachineIdEdit := TNewEdit.Create(LicensePage);
-  LicenseMachineIdEdit.Parent := LicensePage.Surface;
-  LicenseMachineIdEdit.SetBounds(0, ScaleY(143), LicensePage.SurfaceWidth, ScaleY(21));
-  LicenseMachineIdEdit.Text := MachineId;
-  LicenseMachineIdEdit.ReadOnly := True;
-  LicenseAllowedUserLabel := TNewStaticText.Create(LicensePage);
-  LicenseAllowedUserLabel.Parent := LicensePage.Surface;
-  LicenseAllowedUserLabel.Top := ScaleY(172);
-  LicenseAllowedUserLabel.Caption := 'Utente Windows autorizzato:';
-  LicenseAllowedUserEdit := TNewEdit.Create(LicensePage);
-  LicenseAllowedUserEdit.Parent := LicensePage.Surface;
-  LicenseAllowedUserEdit.SetBounds(0, ScaleY(189), LicensePage.SurfaceWidth, ScaleY(21));
-  LicenseAllowedUserEdit.Text := AllowedUsername;
-  LicenseAllowedUserEdit.ReadOnly := True;
+  if (ExistingLicense or WizardSilent) and (LicensePage.Values[0] = '') then Journey.SelectedValueIndex := 2
+  else Journey.SelectedValueIndex := 0;
+  FormatJourney;
+  ValidPage := CreateOutputMsgPage(LicensePage.ID, 'Licenza verificata', 'La licenza è valida per questo computer.',
+    'Attivazione autorizzata. Prosegui per controllare i dati da utilizzare.');
 
   LicenseProgressPage := CreateOutputMarqueeProgressPage('Praxiom', 'Operazione in corso');
   DetailsButton := TNewButton.Create(LicenseProgressPage);
   DetailsButton.Parent := LicenseProgressPage.Surface;
-  DetailsButton.SetBounds(0, ScaleY(72), ScaleX(140), ScaleY(24));
+  DetailsButton.SetBounds(0, ScaleY(72), LicenseProgressPage.SurfaceWidth, ScaleY(24));
   DetailsButton.Caption := 'Mostra dettagli';
   DetailsButton.OnClick := @ToggleDetails;
   Details := TNewMemo.Create(LicenseProgressPage);
   Details.Parent := LicenseProgressPage.Surface;
-  Details.SetBounds(0, ScaleY(102), LicenseProgressPage.SurfaceWidth, LicenseProgressPage.SurfaceHeight - ScaleY(104));
+  Details.SetBounds(0, ScaleY(102), LicenseProgressPage.SurfaceWidth, LicenseProgressPage.SurfaceHeight - ScaleY(136));
   Details.ScrollBars := ssVertical;
   Details.ReadOnly := True;
   Details.Visible := False;
+  CopyButton := TNewButton.Create(LicenseProgressPage);
+  CopyButton.Parent := LicenseProgressPage.Surface;
+  CopyButton.SetBounds(0, LicenseProgressPage.SurfaceHeight - ScaleY(28), LicenseProgressPage.SurfaceWidth, ScaleY(24));
+  CopyButton.Caption := 'Copia dettagli';
+  CopyButton.OnClick := @CopyDetails;
+  CopyButton.Visible := False;
 
-  RestoreOptionPage := CreateInputOptionPage(LicensePage.ID, 'Database',
+  RestoreOptionPage := CreateInputOptionPage(ValidPage.ID, 'Database',
     'Scegli i dati da utilizzare.', 'Il ripristino sostituisce i dati locali con quelli del backup.', True, False);
   if ExistingData then RestoreOptionPage.Add('Mantieni il database esistente')
   else RestoreOptionPage.Add('Crea un nuovo database');
   RestoreOptionPage.Add('Ripristina da un backup');
+  if ExistingData and ExistingLicense then RestoreOptionPage.Add('Crea un nuovo database');
   RestoreOptionPage.SelectedValueIndex := 0;
 
   RestoreFilePage := CreateInputFilePage(
@@ -361,7 +427,18 @@ begin
     'Seleziona una copia offline (.db) per questo cliente.'
   );
   RestoreFilePage.Add('Percorso file di backup:', 'Backup database (*.db)|*.db|Tutti i file (*.*)|*.*', '.db');
+  CheckedPage := CreateOutputMsgPage(RestoreFilePage.ID, 'Backup verificato',
+    'Il backup è compatibile con la licenza.', 'Il ripristino avverrà durante l’installazione. Nessun dato è stato ancora modificato.');
   LicensePage.Edits[0].OnChange := @ResetRestoreSelection;
+  for I := 0 to 4 do begin
+    SummaryLabels[I] := PageText(WizardForm.ReadyMemo.Parent, '', WizardForm.ReadyMemo.Left, ScaleY(6 + I * 48),
+      WizardForm.ReadyMemo.Width, ScaleY(17));
+    SummaryLabels[I].Font.Color := $63574B;
+    SummaryValues[I] := PageText(WizardForm.ReadyMemo.Parent, '', WizardForm.ReadyMemo.Left, ScaleY(23 + I * 48),
+      WizardForm.ReadyMemo.Width, ScaleY(30));
+    SummaryValues[I].Font.Style := [fsBold];
+  end;
+  SummaryValues[1].Font.Color := $A85A0D;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -369,12 +446,29 @@ begin
   Result := not Busy;
   if Busy then Exit;
 
+  if CurPageID = Journey.ID then begin
+    ResetRestoreSelection(nil);
+    if Journey.SelectedValueIndex <> 0 then LicensePage.Values[0] := '';
+    if (Journey.SelectedValueIndex = 2) and ExistingLicense and not WizardSilent then begin
+      UsingInstalled := True;
+      Result := ValidateSelectedLicense();
+      UsingInstalled := Result;
+    end;
+  end;
+  if CurPageID = RequestPage.ID then Result := ExportActivation();
+  if CurPageID = SavedPage.ID then begin
+    Result := ExportedFile <> '';
+    if Result then Journey.SelectedValueIndex := 0;
+  end;
+  if (CurPageID = wpReady) and ExistingData and (ShouldRestoreDatabase() or StartFresh()) then
+    Result := SuppressibleTaskDialogMsgBox('Sostituire i dati esistenti?', 'Verrà conservata una copia di recupero.',
+      mbConfirmation, MB_YESNO, ['Sì', 'No'], IDNO, IDNO) = IDYES;
   if CurPageID = LicensePage.ID then
   begin
     ValidatedLicensePath := '';
     if Trim(GetMachineId('')) = '' then
     begin
-      MsgBox('Machine ID non disponibile. Contatta il fornitore del software.', mbError, MB_OK);
+      MsgBox('Impossibile identificare il computer. Contatta il fornitore del software.', mbError, MB_OK);
       Result := False;
       Exit;
     end;
@@ -386,7 +480,7 @@ begin
       Exit;
     end;
 
-    if Activate.Checked and (Trim(LicensePage.Values[0]) = '') then begin
+    if Trim(LicensePage.Values[0]) = '' then begin
       MsgBox('Seleziona il file di licenza per attivare Praxiom.', mbError, MB_OK);
       Result := False;
       Exit;
@@ -431,9 +525,15 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
-  if PageID = RestoreOptionPage.ID then
-    Result := not HasValidatedLicense()
-  else if PageID = RestoreFilePage.ID then
+  if PageID = SavedPage.ID then
+    Result := (Journey.SelectedValueIndex <> 1) or (ExportedFile = '')
+  else if PageID = RequestPage.ID then
+    Result := Journey.SelectedValueIndex <> 1
+  else if (PageID = LicensePage.ID) or (PageID = ValidPage.ID) then
+    Result := Journey.SelectedValueIndex <> 0
+  else if PageID = RestoreOptionPage.ID then
+    Result := not HasValidatedLicense() or ExistingTrial
+  else if (PageID = RestoreFilePage.ID) or (PageID = CheckedPage.ID) then
     Result := not ShouldRestoreDatabase();
 end;
 
@@ -443,9 +543,24 @@ function SetEnvironmentVariable(Name, Value: string): Boolean;
 
 function GetConfiguredUrl(Value: string): string;
 var
-  Port: Integer;
+  Port, I: Integer;
+  Command, Requested, Marker: string;
 begin
-  Port := StrToIntDef(ExpandConstant('{param:PORT|' + DefaultServicePort + '}'), 0);
+  Requested := ExpandConstant('{param:PORT|}');
+  if (Requested = '') and RegQueryStringValue(HKLM, 'SYSTEM\CurrentControlSet\Services\Praxiom.App', 'ImagePath', Command) then begin
+    Marker := 'http://localhost:';
+    I := Pos(Marker, Lowercase(Command));
+    if I = 0 then RaiseException('Configurazione del servizio non riconosciuta. Contatta il fornitore.');
+    I := I + Length(Marker);
+    while I <= Length(Command) do begin
+      if (Command[I] < '0') or (Command[I] > '9') then Break;
+      Requested := Requested + Command[I];
+      I := I + 1;
+    end;
+    if Requested = '' then RaiseException('Porta del servizio non valida.');
+  end;
+  if Requested = '' then Requested := DefaultServicePort;
+  Port := StrToIntDef(Requested, 0);
   if (Port < 1) or (Port > 65535) then
     RaiseException('Porta del servizio non valida.');
   Result := 'http://localhost:' + IntToStr(Port);
@@ -454,33 +569,152 @@ end;
 function GetInstallParams(Value: string): string;
 begin
   Result :=
-    '--silent --allowed-username ' + AddQuotes(GetAllowedUsername('')) +
+    '--silent --allowed-username "' + GetAllowedUsername('') + '"' +
     ' --app-url ' + AddQuotes(GetConfiguredUrl(''));
-  if Trim(LicensePage.Values[0]) <> '' then
-    Result := Result + ' --license-file ' + AddQuotes(LicensePage.Values[0]);
+  if ValidatedLicensePath <> '' then
+    Result := Result + ' --license-file "' + ValidatedLicensePath + '"';
+  if StartFresh() then Result := Result + ' --new-database';
   if ShouldRestoreDatabase() then
     Result := Result + ' --skip-auto-db-restore';
 end;
 
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: string): string;
+var
+  Operation, LicenseText, DataText: string;
+begin
+  Operation := 'Nuova installazione';
+  if ExistingLicense or ExistingTrial then Operation := 'Aggiornamento o riparazione';
+  if ExistingTrial and HasValidatedLicense() then Operation := 'Attivazione della prova';
+  if ExistingLicense and (ValidatedLicensePath <> '') then Operation := 'Aggiornamento della licenza';
+  LicenseText := 'Versione di prova';
+  if HasValidatedLicense() then LicenseText := 'Licenza valida'
+  else if ExistingLicense then LicenseText := 'Licenza esistente';
+  if ExistingData then DataText := 'Mantieni il database esistente'
+  else DataText := 'Crea un nuovo database';
+  if ShouldRestoreDatabase() then DataText := 'Ripristina da un backup' + NewLine + 'Backup: ' + ExtractFileName(GetRestoreBackupPath());
+  if StartFresh() then DataText := 'Crea un nuovo database e conserva una copia dei dati precedenti';
+  SummaryLabels[0].Caption := 'Operazione';
+  SummaryValues[0].Caption := Operation;
+  SummaryLabels[1].Caption := 'Licenza';
+  SummaryValues[1].Caption := LicenseText;
+  SummaryLabels[2].Caption := 'Database';
+  SummaryValues[2].Caption := DataText;
+  if ShouldRestoreDatabase() then SummaryValues[2].Caption := 'Ripristina da un backup';
+  SummaryLabels[3].Caption := 'Backup';
+  SummaryValues[3].Caption := ExtractFileName(GetRestoreBackupPath());
+  SummaryLabels[3].Visible := ShouldRestoreDatabase();
+  SummaryValues[3].Visible := ShouldRestoreDatabase();
+  SummaryLabels[4].Caption := 'Destinazione';
+  SummaryValues[4].Caption := ExpandConstant('{app}');
+  if ShouldRestoreDatabase() then begin
+    SummaryLabels[4].Top := ScaleY(198);
+    SummaryValues[4].Top := ScaleY(215);
+  end else begin
+    SummaryLabels[4].Top := ScaleY(150);
+    SummaryValues[4].Top := ScaleY(167);
+  end;
+  Result := 'Operazione: ' + Operation + NewLine + 'Licenza: ' + LicenseText + NewLine +
+    'Database: ' + DataText + NewLine + 'Destinazione: ' + ExpandConstant('{app}');
+  if ExistingData and (StartFresh() or ShouldRestoreDatabase()) then
+    Result := Result + NewLine + NewLine + 'Attenzione: i dati correnti verranno sostituiti.';
+end;
+
+function VerifyOutcome(const Receipt: string): Boolean;
+var
+  Expected: string;
+begin
+  if HasValidatedLicense() or ExistingLicense then begin
+    Expected := 'LICENSED';
+    LicenseOutcome := 'Licenza valida';
+  end else begin
+    Expected := 'TRIAL';
+    LicenseOutcome := 'Versione di prova';
+  end;
+  if ShouldRestoreDatabase() then begin
+    Expected := Expected + '|RESTORED';
+    DatabaseOutcome := 'Database ripristinato';
+  end else if ExistingData and not StartFresh() then begin
+    Expected := Expected + '|PRESERVED';
+    DatabaseOutcome := 'Database esistente mantenuto';
+  end else begin
+    Expected := Expected + '|CREATED';
+    DatabaseOutcome := 'Database creato';
+  end;
+  Result := Trim(Receipt) = Expected;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  WizardForm.CancelButton.Left := CancelLeft;
+  if CurPageID = Journey.ID then ChoiceButtons[Journey.SelectedValueIndex].Checked := True;
+  WizardForm.NextButton.Left := NextLeft;
+  WizardForm.NextButton.Width := NextWidth;
+  WizardForm.BackButton.Left := BackLeft;
+  if (CurPageID = RequestPage.ID) or (CurPageID = SavedPage.ID) or
+     (CurPageID = LicensePage.ID) or (CurPageID = RestoreFilePage.ID) then begin
+    WizardForm.NextButton.Width := ScaleX(190);
+    WizardForm.NextButton.Left := NextLeft + NextWidth - WizardForm.NextButton.Width;
+    WizardForm.BackButton.Left := BackLeft + NextWidth - WizardForm.NextButton.Width;
+  end;
+  if CurPageID = wpInstalling then begin
+    { Keep the same optional history during Inno's final file copy. }
+    WizardForm.PageNameLabel.Caption := 'Installazione di Praxiom';
+    WizardForm.PageDescriptionLabel.Caption := 'Attendere prego…';
+    WizardForm.FilenameLabel.Visible := False;
+    WizardForm.StatusLabel.Visible := False;
+    DetailsButton.Parent := WizardForm.ProgressGauge.Parent;
+    Details.Parent := DetailsButton.Parent;
+    CopyButton.Parent := DetailsButton.Parent;
+  end;
+  if CurPageID = wpReady then begin
+    WizardForm.ReadyMemo.Visible := False;
+    WizardForm.ReadyLabel.Visible := False;
+    WizardForm.PageNameLabel.Caption := 'Pronto per l’installazione';
+    WizardForm.PageDescriptionLabel.Caption := 'Controlla le impostazioni.';
+  end;
+  if CurPageID = RequestPage.ID then WizardForm.NextButton.Caption := 'Esporta richiesta di attivazione';
+  if CurPageID = SavedPage.ID then begin
+    WizardForm.BackButton.Visible := False;
+    WizardForm.CancelButton.Caption := 'Chiudi';
+    WizardForm.CancelButton.Left := ScaleX(14);
+    WizardForm.NextButton.Left := CancelLeft + WizardForm.CancelButton.Width - WizardForm.NextButton.Width;
+    WizardForm.NextButton.Caption := 'Ho ricevuto la licenza';
+  end;
+  if CurPageID = LicensePage.ID then WizardForm.NextButton.Caption := 'Verifica licenza';
+  if CurPageID = RestoreFilePage.ID then WizardForm.NextButton.Caption := 'Verifica backup';
+  if CurPageID = wpFinished then begin
+    if Configured and not InstallFailed then begin
+      WizardForm.FinishedHeadingLabel.Caption := 'Installazione completata';
+      WizardForm.FinishedHeadingLabel.Font.Color := $A85A0D;
+      WizardForm.FinishedLabel.Caption := 'Praxiom è pronto per l’utilizzo.' + #13#10#13#10 +
+        '✓  ' + LicenseOutcome + #13#10#13#10 + '✓  ' + DatabaseOutcome + #13#10#13#10 +
+        '✓  Servizio in esecuzione';
+      WizardForm.FinishedLabel.AdjustHeight;
+      WizardForm.RunList.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(16);
+    end;
+  end;
+end;
+
 function ShouldOpenInstalledApplication(): Boolean;
 begin
-  Result := not InstallFailed;
+  Result := Configured and not InstallFailed;
 end;
 
 function GetMachineId(Value: string): string;
 begin
-  Result := Trim(LicenseMachineIdEdit.Text);
+  Result := MachineId;
 end;
 
 function GetAllowedUsername(Value: string): string;
 begin
-  Result := Trim(LicenseAllowedUserEdit.Text);
+  Result := AllowedUsername;
 end;
 
 function ShouldRestoreDatabase(): Boolean;
 begin
   // Also gates --skip-auto-db-restore and the post-install PowerShell invocation.
-  Result := HasValidatedLicense() and (RestoreOptionPage.SelectedValueIndex = 1);
+  Result := HasValidatedLicense() and not ExistingTrial and (RestoreOptionPage.SelectedValueIndex = 1);
 end;
 
 function GetRestoreBackupPath(): string;
@@ -488,21 +722,10 @@ begin
   Result := Trim(RestoreFilePage.Values[0]);
 end;
 
-function TryGetExistingUninstaller(var UninstallCommand: string): Boolean;
+function CheckParams(): string;
 begin
-  Result :=
-    RegQueryStringValue(HKLM64, ExistingInstallUninstallRegKey, 'UninstallString', UninstallCommand) or
-    RegQueryStringValue(HKLM, ExistingInstallUninstallRegKey, 'UninstallString', UninstallCommand);
-  Result := Result and (Trim(UninstallCommand) <> '');
-end;
-
-function PromptForExistingInstallAction(const UninstallCommand: string): Boolean;
-begin
-  Result := True;
-  if WizardSilent then Exit;
-  Result := (MsgBox(
-    'Praxiom risulta gia installato. Continuare con la reinstallazione mantenendo i dati locali?',
-    mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
+  if UsingInstalled then Result := 'setup-installed ' + AddQuotes(GetAllowedUsername(''))
+  else Result := 'setup-check ' + AddQuotes(GetAllowedUsername('')) + ' ' + AddQuotes(Trim(LicensePage.Values[0]));
 end;
 
 function ValidateBackup(): Boolean;
@@ -511,9 +734,9 @@ var
 begin
   BeginWork('Verifica del database', 'Controllo del backup selezionato...');
   try
-    Result := Exec(ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe'),
-      'setup-check ' + AddQuotes(GetAllowedUsername('')) + ' ' + AddQuotes(ValidatedLicensePath) +
-      ' ' + AddQuotes(GetRestoreBackupPath()), '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+    Result := RunChild(ExpandConstant('{tmp}\setup-helper.exe'),
+      CheckParams() +
+      ' ' + AddQuotes(GetRestoreBackupPath()), ExpandConstant('{tmp}'), '', Code) and (Code = 0);
   finally
     EndWork;
   end;
@@ -534,12 +757,10 @@ begin
   // The progress page hides navigation and file controls while Setup processes messages.
   BeginWork('Attivazione', 'Verifica della licenza...');
   try
-    if not FileExists(ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe')) then
-      ExtractTemporaryFile('Praxiom.LicenseGenerator.exe');
-    ValidatorExe := ExpandConstant('{tmp}\Praxiom.LicenseGenerator.exe');
-    Parameters :=
-      'setup-check ' + AddQuotes(GetAllowedUsername('')) + ' ' + AddQuotes(Trim(LicensePage.Values[0]));
-    ValidatorStarted := Exec(ValidatorExe, Parameters, '', SW_HIDE, ewWaitUntilTerminated, CmdResult);
+    EnsureHelper;
+    ValidatorExe := ExpandConstant('{tmp}\setup-helper.exe');
+    Parameters := CheckParams();
+    ValidatorStarted := RunChild(ValidatorExe, Parameters, ExpandConstant('{tmp}'), '', CmdResult);
   finally
     EndWork;
   end;
@@ -557,17 +778,17 @@ begin
   end;
 
   case CmdResult of
-    20: ReportFailure('Licenza o chiave non compatibile con questo computer o con i dati esistenti.', CmdResult);
+    20: ReportFailure('Licenza incompatibile con i dati locali. Seleziona la licenza emessa per questo computer o richiedine una nuova.', CmdResult);
     2:
       MsgBox('File di licenza non trovato.', mbError, MB_OK);
     3:
-      MsgBox('Questa licenza non e valida per questo computer.', mbError, MB_OK);
+      MsgBox('Licenza per un altro computer. Richiedi una nuova licenza da questo computer.', mbError, MB_OK);
     4:
-      MsgBox('La licenza non e valida per questo utente Windows.', mbError, MB_OK);
+      MsgBox('Accedi con l’utente Windows autorizzato o richiedi una nuova licenza.', mbError, MB_OK);
     5:
       MsgBox('File di licenza non valido. Contatta il fornitore del software.', mbError, MB_OK);
     6:
-      MsgBox('Il file di licenza non e valido o e danneggiato.', mbError, MB_OK);
+      MsgBox('File non valido o danneggiato. Seleziona il file originale ricevuto dal fornitore.', mbError, MB_OK);
     else
       MsgBox('File di licenza non valido. Contatta il fornitore del software.', mbError, MB_OK);
   end;
@@ -695,27 +916,6 @@ begin
   Result := '--silent';
 end;
 
-procedure SetupOutput(const Line: string; const Error, FirstLine: Boolean);
-begin
-  { Only known markers may enter the customer-visible history. }
-  if Error then Exit;
-  case Line of
-    'PRAXIOM:PREPARE': Phase('Configurazione', 'Preparazione della configurazione protetta...');
-    'PRAXIOM:EXTRACT': Phase('Estrazione dei file', 'Estrazione del pacchetto applicativo...');
-    'PRAXIOM:CONFIG': Phase('Configurazione', 'Configurazione di Praxiom...');
-    'PRAXIOM:VERIFY': Phase('Verifica del database', 'Controllo dei dati locali...');
-    'PRAXIOM:BACKUP': Phase('Verifica del database', 'Controllo del backup selezionato...');
-    'PRAXIOM:STOP': Phase('Servizio Windows', 'Arresto del servizio precedente...');
-    'PRAXIOM:FILES': Phase('Installazione', 'Installazione dei file...');
-    'PRAXIOM:BROWSER': Phase('Configurazione', 'Preparazione del browser per la stampa...');
-    'PRAXIOM:SERVICE': Phase('Servizio Windows', 'Configurazione del servizio...');
-    'PRAXIOM:START': Phase('Servizio Windows', 'Avvio e verifica del servizio...');
-    'PRAXIOM:RESTORE': Phase('Ripristino del database', 'Ripristino dei dati dal backup...');
-    'PRAXIOM:TASK': Phase('Configurazione', 'Pianificazione del backup automatico...');
-    'PRAXIOM:RECOVERY': Phase('Recupero', 'Verifica dello stato precedente...');
-  end;
-end;
-
 function FailureText(const Status: string): string;
 begin
   if (Pos('ERROR: Ripristino del database', Status) = 1) or
@@ -723,7 +923,9 @@ begin
     Result := 'Ripristino non riuscito. Controlla la licenza e il backup.'
   else Result := 'Installazione non completata.';
   Result := Result + #13#10;
-  if Pos('|SERVICE_VERIFIED', Status) > 0 then
+  if Pos('|RECOVERED', Status) > 0 then
+    Result := Result + 'Installazione precedente recuperata e servizio verificato. Controlla le opzioni e riprova.'
+  else if Pos('|SERVICE_VERIFIED', Status) > 0 then
     Result := Result + 'Servizio precedente riavviato e verificato. Verifica la configurazione e riprova.'
   else if Pos('|FILES_VERIFIED', Status) > 0 then
     Result := Result + 'Ripristino dei file verificato. Controlla il servizio prima di riprovare.'
@@ -736,24 +938,37 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): string;
 var
   StatusFile: string;
-  StatusText: AnsiString;
+  StatusText, Receipt: AnsiString;
+  OutcomeFile: string;
   Code: Integer;
   Started: Boolean;
 begin
   Result := 'Configurazione non riuscita.';
   if Busy then Exit;
+  if ((Journey.SelectedValueIndex = 0) and not HasValidatedLicense()) or
+     (Journey.SelectedValueIndex = 1) or
+     ((RestoreOptionPage.SelectedValueIndex = 1) and not ShouldRestoreDatabase()) or
+     ((RestoreOptionPage.SelectedValueIndex = 2) and not StartFresh()) then begin
+    Result := 'Operazione non confermata. Torna indietro e verifica la licenza e i dati selezionati.';
+    Exit;
+  end;
   InstallFailed := True;
+  Installing := True;
+  Configured := False;
   BeginWork('Estrazione dei file', 'Preparazione dei file di installazione...');
   try
-    ExtractTemporaryFile('Service.7z');
+    Unpack('Service.7z', {#ServiceParts});
     ExtractTemporaryFile('7z.exe');
     ExtractTemporaryFile('7z.dll');
     ExtractTemporaryFile('install.bat');
     ExtractTemporaryFile('configure.ps1');
     ExtractTemporaryFile('backup_script.ps1');
     ExtractTemporaryFile('restore_script.ps1');
-    ExtractTemporaryFile('setup-helper.exe');
+    EnsureHelper;
     StatusFile := ExpandConstant('{tmp}\install.status');
+    OutcomeFile := ExpandConstant('{tmp}\install.outcome');
+    if FileExists(OutcomeFile) and not DeleteFile(OutcomeFile) then
+      RaiseException('Impossibile inizializzare la verifica finale.');
     if FileExists(StatusFile) and not DeleteFile(StatusFile) then
       RaiseException('Impossibile inizializzare lo stato di installazione.');
     if ShouldRestoreDatabase() then
@@ -762,8 +977,7 @@ begin
     try
       if not SetEnvironmentVariable('PRAXIOM_WIZARD', '1') then RaiseException('Avvio non riuscito.');
       Phase('Configurazione', 'Verifica dei parametri di installazione...');
-      Started := ExecAndLogOutput(ExpandConstant('{tmp}\install.bat'), GetInstallParams(''),
-        '', SW_HIDE, ewWaitUntilTerminated, Code, @SetupOutput);
+      Started := RunBatch(ExpandConstant('{tmp}\install.bat'), GetInstallParams(''), Code);
     finally
       SetEnvironmentVariable('PRAXIOM_WIZARD', '');
       SetEnvironmentVariable('PRAXIOM_RESTORE_SOURCE', '');
@@ -774,16 +988,18 @@ begin
     if not LoadStringFromFile(StatusFile, StatusText) then
       StatusText := 'Stato di installazione non disponibile.';
     InstallFailed := not Started or (Code <> 0) or (Trim(String(StatusText)) <> 'SUCCESS');
+    if not InstallFailed then
+      InstallFailed := not LoadStringFromFile(OutcomeFile, Receipt) or not VerifyOutcome(String(Receipt));
     if InstallFailed then begin
       Result := FailureText(String(StatusText));
       ReportFailure(Result, Code);
     end
     else begin
       Result := '';
-      if ShouldRestoreDatabase() then
-        SuppressibleMsgBox('Ripristino del database completato con successo.', mbInformation, MB_OK, IDOK);
+      Configured := True;
     end;
   finally
     EndWork;
+    Installing := False;
   end;
 end;

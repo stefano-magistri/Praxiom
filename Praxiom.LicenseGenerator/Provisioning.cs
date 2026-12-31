@@ -11,7 +11,17 @@ internal sealed record ActivationData(int Version, Guid RequestId, string Machin
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TrialEnvelope { get; init; }
 }
-internal sealed record ActivationRequest(ActivationData Data, string Proof);
+internal sealed record ActivationRequest(ActivationData Data, string Proof)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FingerprintSha256 { get; init; }
+
+    // The original typed {data, proof} document is canonical. Transport metadata is outside it.
+    internal string Fingerprint() => Convert.ToHexString(SHA256.HashData(
+        Encoding.UTF8.GetBytes(Provisioning.Serialize(this with { FingerprintSha256 = null }))));
+
+    internal ActivationRequest ForExport() => this with { FingerprintSha256 = Fingerprint() };
+}
 internal sealed record SignedLicense(int Version, Guid CustomerId, Guid DatabaseKeyId, string Token);
 internal sealed record KeyEnvelope(int Version, string Purpose, Guid CustomerId, Guid DatabaseKeyId,
     Guid RequestId, string RecipientKeyId, string LicenseDigest, string Algorithm, string Ciphertext);
@@ -38,7 +48,11 @@ internal static class Provisioning
     public static T Parse<T>(string value) where T : class
     {
         if (value.Length > 65536) throw new JsonException("Oversized document.");
-        return JsonSerializer.Deserialize<T>(value, Json) ?? throw new JsonException("Empty document.");
+        var document = JsonSerializer.Deserialize<T>(value, Json) ?? throw new JsonException("Empty document.");
+        if (document is ActivationRequest request && request.FingerprintSha256 != null &&
+            request.FingerprintSha256 != request.Fingerprint())
+            throw new JsonException("Activation fingerprint metadata mismatch.");
+        return document;
     }
 
     private static void Require(bool valid)
@@ -138,19 +152,25 @@ internal static class Provisioning
         CryptographicOperations.ZeroMemory(Recover(archive, customerId, keyId, signer, recovery));
     }
 
-    private static (LicenseContainer Container, ProvisioningPayload Archive) Package(ActivationRequest request,
-        Guid customerId, string licensePrivatePem, RSA signer, RSA recovery, ProvisioningPayload? archive, Guid keyId)
+    internal static void VerifyRequest(ActivationRequest request, RSA recipient)
     {
         var data = request.Data;
         Require(data.Version == (data.TrialEnvelope is null ? 1 : 2) &&
-                (archive is null || data.TrialEnvelope is null) &&
-                data.RequestId != Guid.Empty && customerId != Guid.Empty &&
+                data.RequestId != Guid.Empty &&
                 !string.IsNullOrWhiteSpace(data.MachineId) && !string.IsNullOrWhiteSpace(data.AllowedUsername));
-        using var recipient = RSA.Create();
         var spki = Decode(data.PublicKey);
         recipient.ImportSubjectPublicKeyInfo(spki, out var read);
         Require(read == spki.Length);
         Verify(recipient, "Praxiom.Activation", data, request.Proof);
+    }
+
+    private static (LicenseContainer Container, ProvisioningPayload Archive) Package(ActivationRequest request,
+        Guid customerId, string licensePrivatePem, RSA signer, RSA recovery, ProvisioningPayload? archive, Guid keyId)
+    {
+        var data = request.Data;
+        Require(customerId != Guid.Empty && (archive is null || data.TrialEnvelope is null));
+        using var recipient = RSA.Create();
+        VerifyRequest(request, recipient);
 
         using var issuer = RSA.Create();
         issuer.ImportFromPem(licensePrivatePem);

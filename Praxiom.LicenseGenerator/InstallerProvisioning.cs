@@ -139,18 +139,7 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
             }
             if (backup != null)
             {
-                Check(!Path.GetFullPath(backup).Equals(Path.Combine(root, "app.db"), StringComparison.OrdinalIgnoreCase));
-                Check(new FileInfo(backup).Length > 0 && !File.Exists(backup + "-journal"));
-                var work = Directory.CreateTempSubdirectory("Praxiom-Preflight-");
-                try
-                {
-                    var copy = Path.Combine(work.FullName, "backup.db");
-                    File.Copy(backup, copy);
-                    if (File.Exists(backup + "-wal")) File.Copy(backup + "-wal", copy + "-wal");
-                    SQLitePCL.Batteries_V2.Init();
-                    Check(DatabaseCheck.Verify(copy, Encoding.UTF8.GetString(password)) == 0);
-                }
-                finally { work.Delete(true); }
+                VerifyBackup(backup, Encoding.UTF8.GetString(password));
             }
             if (stage is null) return;
             ActivationRequest? trial = null;
@@ -173,6 +162,22 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
             CryptographicOperations.ZeroMemory(key);
             CryptographicOperations.ZeroMemory(password);
         }
+    }
+
+    internal void VerifyBackup(string backup, string password)
+    {
+        Check(!Path.GetFullPath(backup).Equals(Path.Combine(root, "app.db"), StringComparison.OrdinalIgnoreCase));
+        Check(new FileInfo(backup).Length > 0 && !File.Exists(backup + "-journal"));
+        var work = Directory.CreateTempSubdirectory("Praxiom-Preflight-");
+        try
+        {
+            var copy = Path.Combine(work.FullName, "backup.db");
+            File.Copy(backup, copy);
+            if (File.Exists(backup + "-wal")) File.Copy(backup + "-wal", copy + "-wal");
+            SQLitePCL.Batteries_V2.Init();
+            Check(DatabaseCheck.Verify(copy, password) == 0);
+        }
+        finally { work.Delete(true); }
     }
 
     private static RSA Anchor(string name)
@@ -261,12 +266,28 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
             switch (args)
             {
                 case ["setup-request", _, var path]:
-                    Write(path, Provisioning.Serialize(setup.Export()));
+                    Write(path, Provisioning.Serialize(setup.Export().ForExport()));
                     break;
                 case ["setup-check", _, var container, var backup]:
                     setup.Prepare(null, container, backup);
                     break;
+                case ["setup-installed", _]:
+                    setup.MigrationPassword();
+                    break;
+                case ["setup-installed", _, var existingBackup]:
+                    setup.VerifyBackup(existingBackup, setup.MigrationPassword());
+                    break;
                 case ["setup-check", _, var package]:
+                    if (!File.Exists(package)) return 2;
+                    var token = Provisioning.Parse<LicenseContainer>(Read(package)).License.Token;
+                    var result = LocalLicenseValidator.ValidateToken(token, LocalLicenseDefaults.ProductName,
+                        new RegistryMachineIdProvider().GetMachineId() ?? "", args[1], LocalLicenseDefaults.PublicKeyPem);
+                    if (!result.IsValid) return result.Failure switch
+                    {
+                        LicenseValidationFailure.WrongMachine => 3,
+                        LicenseValidationFailure.WrongUser => 4,
+                        _ => 6
+                    };
                     setup.Prepare(null, package);
                     break;
                 case ["setup-stage", _, var stage]:
@@ -276,6 +297,7 @@ internal sealed class InstallerProvisioning(string root, string machine, string 
             }
             return 0;
         }
+        catch (JsonException) { return 6; }
         catch
         {
             Console.Error.WriteLine("Provisioning failed. Check the original protected key, licence and activation request.");

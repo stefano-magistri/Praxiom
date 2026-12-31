@@ -200,21 +200,15 @@ internal sealed class VendorConsole(string home, bool qa, Func<string, string> a
         }
 
         ActivationRequest request;
-        bool trustedTransfer;
+        string file;
         while (true)
         {
-            var file = ask("Paste or drag the activation request file here").Trim('"');
+            file = ask("Paste or drag the activation request file here").Trim('"');
             if (!File.Exists(file)) { Console.Error.WriteLine("Request file not found."); continue; }
-            var fingerprint = ask("Enter the separately confirmed SHA-256, or TRUSTED only for an independently authenticated transfer");
-            trustedTransfer = fingerprint == "TRUSTED";
-            if (!trustedTransfer && (fingerprint.Length != 64 || !fingerprint.All(Uri.IsHexDigit)))
-            {
-                Console.Error.WriteLine("Expected 64 hexadecimal characters.");
-                continue;
-            }
             try
             {
-                request = Read<ActivationRequest>(file, trustedTransfer ? null : fingerprint);
+                // Parse validates the canonical fingerprint when present, including trial requests.
+                request = Read<ActivationRequest>(file);
                 if (request.Data is { MachineId: { Length: > 0 }, AllowedUsername: { Length: > 0 } } &&
                     !request.Data.MachineId.Any(char.IsControl) && !request.Data.AllowedUsername.Any(char.IsControl) &&
                     !(reissue && request.Data.TrialEnvelope != null)) break;
@@ -225,8 +219,19 @@ internal sealed class VendorConsole(string home, bool qa, Func<string, string> a
             }
             Console.Error.WriteLine("Invalid request. Trial conversions require Create Customer Licence.");
         }
-        if (trustedTransfer && ask("Confirm customer identity and integrity of this exact file via an authenticated channel. Type AUTHENTICATED") != "AUTHENTICATED")
-            throw new OperatorError("Cancelled.");
+        using (var recipient = RSA.Create()) Provisioning.VerifyRequest(request, recipient);
+        var source = ask($"Customer {name}, machine {request.Data.MachineId}, user {request.Data.AllowedUsername}. " +
+            "Type TRUSTED to confirm an independently authenticated sender and file transfer, VERIFY for a separate code, or NO to cancel");
+        if (source == "VERIFY")
+        {
+            string code;
+            do { code = ask("Enter the SHA-256 confirmed through a separate channel (64 hex characters, NO to cancel)"); }
+            while (code != "NO" && (code.Length != 64 || !code.All(Uri.IsHexDigit)));
+            if (code == "NO") throw new OperatorError("Cancelled.");
+            if (Read<ActivationRequest>(file, code) != request)
+                throw new OperatorError("Request changed. Verify the original file.");
+        }
+        else if (source != "TRUSTED") throw new OperatorError("Cancelled.");
         var action = reissue ? "licence reissuance (original key)" :
             request.Data.TrialEnvelope != null ? "trial conversion (preserve trial data)" : "new customer (new database key)";
         while (true)

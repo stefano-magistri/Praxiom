@@ -41,9 +41,12 @@ internal static class ProvisioningCommands
     {
         if (new FileInfo(path).Length > 65536) throw new InvalidDataException();
         var bytes = File.ReadAllBytes(path);
-        if (fingerprint != null && !Convert.ToHexString(SHA256.HashData(bytes)).Equals(fingerprint, StringComparison.OrdinalIgnoreCase))
+        var document = Provisioning.Parse<T>(new UTF8Encoding(false, true).GetString(bytes));
+        if (fingerprint != null &&
+            !Convert.ToHexString(SHA256.HashData(bytes)).Equals(fingerprint, StringComparison.OrdinalIgnoreCase) &&
+            !(document is ActivationRequest activation && activation.Fingerprint().Equals(fingerprint, StringComparison.OrdinalIgnoreCase)))
             throw new OperatorError("Activation fingerprint mismatch. Confirm the request independently.");
-        return Provisioning.Parse<T>(new UTF8Encoding(false, true).GetString(bytes));
+        return document;
     }
 
     internal static string Save<T>(string path, T data)
@@ -177,7 +180,8 @@ internal static class ProvisioningCommands
                     {
                         using var rsa = new RSACng(key);
                         var request = Provisioning.Request(requestId, machine, options["--allowed-username"], rsa);
-                        fingerprint = Save(options["--output"], request);
+                        Save(options["--output"], request.ForExport());
+                        fingerprint = request.Fingerprint();
                     }
                     catch
                     {
