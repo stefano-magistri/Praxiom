@@ -2,6 +2,8 @@
 
 Run the generator on a trusted offline vendor workstation. Supply the v1 container to Setup. Setup validates both payloads and stages the DIOL1 token and DPAPI-protected key. Vendor commands do not change installed storage.
 
+For routine issuance and reissuance, follow the [VS Code vendor quick start](../Setup/vendor-quick-start.md). Authenticated transfers need no manual fingerprint entry there. The low-level CLI examples below require an independently confirmed digest.
+
 ## Custody before issuance
 
 - Maintain **one authoritative register** and a second copy on a separate encrypted, removable volume. Use dedicated, existing directories. Each signed `<customer-uuid>.recovery` is an immutable register entry containing both IDs and an encrypted key. Previous v1 archives work without conversion. Do not rename entries. Check the complete list against your offline customer records before issuing. An empty directory does not prove that a customer is new.
