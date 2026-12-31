@@ -105,9 +105,9 @@ public sealed class VendorWorkflowTests(ProvisioningKeys keys) : IClassFixture<P
         Respond("Test", file, new string('0', 64));
         Assert.Throws<OperatorError>(() => console.Execute("create"));
         Assert.Empty(Directory.GetFiles(root.FullName, "*.recovery", SearchOption.AllDirectories));
-        Respond("Test", file, hash, "YES");
+        Respond("", "Test", "missing.json", file, "bad", file, hash, "YES");
         console.Execute("create");
-        Respond("1", file, hash, "YES");
+        Respond("0", "unknown", "1", file, hash, "YES");
         console.Execute("reissue");
         console.Execute("verify");
         var packages = Directory.GetFiles(root.FullName, "license.dat", SearchOption.AllDirectories)
@@ -116,6 +116,31 @@ public sealed class VendorWorkflowTests(ProvisioningKeys keys) : IClassFixture<P
         Assert.Single(packages.Select(p => (p.License.CustomerId, p.License.DatabaseKeyId)).Distinct());
         Assert.Equal(2, Directory.GetFiles(root.FullName, "*.recovery", SearchOption.AllDirectories).Length);
         Assert.Empty(prompts);
+    }
+
+    [SupportedOSPlatform("windows")]
+    [WindowsFact, Trait("OS", "Windows")]
+    public void AuthenticatedTransferRequiresExplicitConfirmationAndStillChecksProof()
+    {
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var file = Path.Combine(root.FullName, "request.json");
+        var request = Request();
+        Save(file, request);
+        var answers = new Queue<string>(["GENERATE QA", "Example", file, "TRUSTED", "NO"]);
+        var messages = new List<string>();
+        var console = new VendorConsole(root.FullName, true, prompt => { messages.Add(prompt); return answers.Dequeue(); });
+        console.Execute("configure");
+        Assert.Throws<OperatorError>(() => console.Execute("create"));
+        var bad = Path.Combine(root.FullName, "tampered.json");
+        Save(bad, request with { Proof = Convert.ToBase64String(new byte[384]) });
+        foreach (var path in new[] { bad, file })
+            foreach (var answer in new[] { "Example", path, "TRUSTED", "AUTHENTICATED", "YES" })
+                answers.Enqueue(answer);
+        Assert.Throws<CryptographicException>(() => console.Execute("create"));
+        Assert.Empty(Directory.GetFiles(root.FullName, "*.recovery", SearchOption.AllDirectories));
+        console.Execute("create");
+        Assert.Contains(messages, m => m.Contains("new customer (new database key)"));
+        Assert.Single(Directory.GetFiles(root.FullName, "license.dat", SearchOption.AllDirectories));
     }
 
     private sealed class WindowsFactAttribute : FactAttribute

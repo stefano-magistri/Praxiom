@@ -13,10 +13,11 @@ The address book and path settings are protected under `%LOCALAPPDATA%\Praxiom\V
 
 ## Issue or reissue
 
-1. Ask the recipient to export the activation request from the installer. For an existing trial, reopen Setup and export **after** installing the trial. Ask them to click **Copia codice SHA-256** and send the complete 64-character fingerprint through a separate trusted channel. Do not calculate the confirmation from the received file.
+1. Ask the recipient to click **Richiedi una licenza** to export the activation request. For an existing trial, reopen Setup and export **after** installing the trial. Ask them to click **Copia codice SHA-256** and send the complete 64-character fingerprint through a separate trusted channel. Do not calculate the confirmation from the received file.
 2. Mount the configured media. Use **Create Customer Licence** once for a genuinely new customer. Check the displayed list for aliases first. For renewal or a replacement computer use **Reissue Customer Licence**, select the customer number and use a fresh request from the target machine. Reissue keeps the original customer and database key IDs.
-3. Paste or drag the request path into the terminal, enter the independently confirmed fingerprint and check the environment, name, machine and user. Type `YES` to issue. Cancel if anything differs.
-4. Send **only** the new `license.dat` from the printed outbox directory. First issuance writes and verifies both encrypted recovery copies before releasing the licence. Do not send the operator profile, keys or recovery files.
+3. Paste or drag the request path into the terminal. By default enter the independently confirmed fingerprint. A mismatch stops issuance. Investigate before retrying. Only if you independently authenticated both the customer and the exact file transfer (for example an in-person handoff under continuous custody), type `TRUSTED`, then `AUTHENTICATED`. Ordinary email, a hash sent with the file or an embedded hash cannot establish this. The request JSON stays unchanged. Hashing the entire file including its own fingerprint would be circular.
+4. Check the environment, name, machine, user and operation. **New customer** creates a new key. **Trial conversion** uses Create with the installed trial request and preserves its key. **Licence reissuance** uses the registered key. Type `YES` only for the expected operation. Use `NO` or Ctrl+C to cancel. Correct invalid selections and input at the prompt.
+5. Send **only** the new `license.dat` from the printed outbox directory. First issuance writes and verifies both encrypted recovery copies before releasing the licence. Do not send the operator profile, keys or recovery files.
 
 ## Verify and back up
 

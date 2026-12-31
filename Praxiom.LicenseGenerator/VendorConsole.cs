@@ -25,7 +25,8 @@ internal sealed class VendorConsole(string home, bool qa, Func<string, string> a
                 return Console.ReadLine()?.Trim() ?? throw new OperatorError("Cancelled.");
             }
             var mode = operation == "simulation-public" ? "QA" : Prompt("Environment (QA or Production)");
-            if (mode != "QA" && mode != "Production") throw new OperatorError("Select QA or Production explicitly.");
+            while (mode is not ("QA" or "Production"))
+                mode = Prompt("Select QA or Production explicitly (Ctrl+C to cancel)");
             var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             if (!Path.IsPathFullyQualified(local)) throw new OperatorError("Windows LocalAppData is unavailable.");
             var home = Path.Combine(local, "Praxiom", "Vendor");
@@ -177,27 +178,63 @@ internal sealed class VendorConsole(string home, bool qa, Func<string, string> a
         if (operation == "verify") return;
 
         var reissue = operation == "reissue";
+        if (reissue && customers.Length == 0) throw new OperatorError("No customers to reissue.");
         string name;
-        if (reissue)
+        while (true)
         {
-            if (!int.TryParse(ask("Existing customer number"), out var number) || number < 1 || number > customers.Length)
-                throw new OperatorError("Choose a listed customer.");
-            name = customers[number - 1].Name;
-        }
-        else
-        {
-            name = VendorRegister.FriendlyName(ask("New customer name"));
-            if (customers.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-                throw new OperatorError("Already registered. Choose Reissue Customer Licence.");
+            var input = ask(reissue ? "Existing customer number" : "New customer name");
+            if (reissue)
+            {
+                if (int.TryParse(input, out var number) && number > 0 && number <= customers.Length)
+                {
+                    name = customers[number - 1].Name;
+                    break;
+                }
+                Console.Error.WriteLine("Choose a listed number or Ctrl+C to cancel.");
+                continue;
+            }
+            try { name = VendorRegister.FriendlyName(input); }
+            catch (OperatorError e) { Console.Error.WriteLine(e.Message); continue; }
+            if (!customers.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) break;
+            Console.Error.WriteLine("Already registered. Cancel with Ctrl+C and choose Reissue, or enter a different new customer.");
         }
 
-        var file = ask("Paste or drag the activation request file here").Trim('"');
-        var fingerprint = ask("Enter the full SHA-256 confirmed separately with the customer");
-        var request = Read<ActivationRequest>(file, fingerprint);
-        if (request.Data.MachineId.Any(char.IsControl) || request.Data.AllowedUsername.Any(char.IsControl))
-            throw new OperatorError("Invalid identity in request.");
-        if (ask($"Confirm {EnvironmentName} {operation} for {name}, machine {request.Data.MachineId}, user {request.Data.AllowedUsername}. Type YES") != "YES")
+        ActivationRequest request;
+        bool trustedTransfer;
+        while (true)
+        {
+            var file = ask("Paste or drag the activation request file here").Trim('"');
+            if (!File.Exists(file)) { Console.Error.WriteLine("Request file not found."); continue; }
+            var fingerprint = ask("Enter the separately confirmed SHA-256, or TRUSTED only for an independently authenticated transfer");
+            trustedTransfer = fingerprint == "TRUSTED";
+            if (!trustedTransfer && (fingerprint.Length != 64 || !fingerprint.All(Uri.IsHexDigit)))
+            {
+                Console.Error.WriteLine("Expected 64 hexadecimal characters.");
+                continue;
+            }
+            try
+            {
+                request = Read<ActivationRequest>(file, trustedTransfer ? null : fingerprint);
+                if (request.Data is { MachineId: { Length: > 0 }, AllowedUsername: { Length: > 0 } } &&
+                    !request.Data.MachineId.Any(char.IsControl) && !request.Data.AllowedUsername.Any(char.IsControl) &&
+                    !(reissue && request.Data.TrialEnvelope != null)) break;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or DecoderFallbackException)
+            {
+                // Only retry input before any register or outbox writes.
+            }
+            Console.Error.WriteLine("Invalid request. Trial conversions require Create Customer Licence.");
+        }
+        if (trustedTransfer && ask("Confirm customer identity and integrity of this exact file via an authenticated channel. Type AUTHENTICATED") != "AUTHENTICATED")
             throw new OperatorError("Cancelled.");
+        var action = reissue ? "licence reissuance (original key)" :
+            request.Data.TrialEnvelope != null ? "trial conversion (preserve trial data)" : "new customer (new database key)";
+        while (true)
+        {
+            var answer = ask($"Confirm {EnvironmentName} {action} for {name}, machine {request.Data.MachineId}, user {request.Data.AllowedUsername}. Type YES or NO");
+            if (answer == "YES") break;
+            if (answer is "NO" or "") throw new OperatorError("Cancelled.");
+        }
         var output = Directory.CreateDirectory(Path.Combine(root, "outbox", $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}"));
         var (customer, package) = register.Issue(customers, name, reissue, request, license);
         if (!reissue) Remember([.. customers, customer]);

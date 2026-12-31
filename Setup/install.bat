@@ -120,7 +120,11 @@ rem Change to the directory where the script is located.
 cd /d "%scriptDir%"
 
 rem PowerShell owns the rollback boundary. Always propagate negative native exit codes too.
-powershell -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%configure.ps1" >> "%logFile%" 2>&1
+if defined PRAXIOM_WIZARD (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%configure.ps1" 2>> "%logFile%"
+) else (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%scriptDir%configure.ps1" >> "%logFile%" 2>&1
+)
 if not "%errorlevel%"=="0" exit /b 1
 if "%interactive%"=="1" start "" "%appUrl%"
 exit /b 0

@@ -22,6 +22,13 @@ The `Setup` folder contains the publish, installer, uninstall, backup, and resto
 - Automatic preservation of the local database remains enabled for trial and licensed installations unless a licensed user explicitly requests replacement.
 - Uninstall preserves the local backup folder and also attempts an extra OneDrive copy when available.
 
+## Installer decisions and diagnostics
+
+- Choose **Attiva con una licenza** and select the matching file. **Richiedi una licenza** exports a request without starting installation. If you start a trial afterwards, export a fresh request from the installed trial for conversion.
+- A clean installation offers **Inizia una prova gratuita**. For repair, keep the current configuration or supply a valid licence. Continuing without a new licence automatically preserves local data. Only a validated file enables **Ripristina da un backup**.
+- Use an offline backup with any matching WAL. Setup verifies a disposable copy with the supplied licence before installation, then checks the staged copy before stopping the service. Select another backup if preflight fails.
+- **Mostra dettagli** shows approved phase messages only. Select text and copy with Ctrl+C. Do not forward raw logs or clinical files. If recovery is unverified or partial, keep the original backup and rollback directory intact and contact support. Verified file recovery covers the transaction's files and the original endpoint if previously running. It does not certify scheduled tasks, external downloads or a later failure during Windows installer registration.
+
 ## Restore regression checks
 
 Run `.\Setup\test-restore.ps1` on Windows with Inno Setup 6. It compiles an isolated wizard with simulated validator results and checks page visibility, selection changes, failed revalidation, the execution decision and the automatic restore flag. It does not install Praxiom.
@@ -31,10 +38,10 @@ Run `.\Setup\test-restore.ps1` on Windows with Inno Setup 6. It compiles an isol
 Run `Output\PraxiomSetup.exe` in a disposable Sandbox. Use a test backup and a licence issued for the machine ID and Windows user shown in that session.
 
 1. Select a damaged `.dat` file. Double-click **Avanti** and press Enter while verification runs. Expect one validation attempt, a moving activity bar and no available navigation or file controls. Dismiss the error and verify you can change the file and retry.
-2. Retry with the valid licence. Choose restore and select a backup. Go back to the licence page, choose an invalid licence and verify setup blocks advancement. Retry with a valid file and verify the default is **No** and the old backup path is cleared. Go back and clear the licence. Verify trial installation skips both restore pages.
+2. Retry with the valid licence. Choose restore and select a backup. Go back to the licence page, choose an invalid licence and verify setup blocks advancement. Retry with a valid file and verify the default is **Crea un nuovo database** or **Mantieni il database esistente** and the old backup path is cleared. Go back and select **Inizia una prova gratuita** on a clean system. Verify trial installation skips both restore pages.
 3. Install without a restore. Verify the moving progress bar during configuration, followed by file progress. Check that the finish page appears after configuration and the installed app opens.
 4. Create a synthetic patient record. From elevated PowerShell, run the installed `restore_script.ps1 -BackupPath <test.db>` during trial and again with a damaged installed licence. Expect rejection before service interruption or a pre-restore snapshot. Confirm the record is unchanged and remove the damaged test licence.
-5. Reinstall without a licence, then reinstall with a valid licence and choose **No**. After each run verify the record, local backups and scheduled online backup task remain available. Check `_setup\install.log` for `skipAutoDbRestore=0`.
+5. Reinstall without a licence, then reinstall with a valid licence and choose **Mantieni il database esistente**. After each run verify the record, local backups and scheduled online backup task remain available. Check `_setup\install.log` for `skipAutoDbRestore=0`.
 6. Reinstall with a valid destination licence and choose an encrypted test backup from another machine using the same encryption key. Verify the restore activity message, successful result, source records, pre-restore snapshot and running service. Confirm the login flow still works.
 
 ## Service URL
