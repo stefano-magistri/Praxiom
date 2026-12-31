@@ -24,8 +24,9 @@ The `Setup` folder contains the publish, installer, uninstall, backup, and resto
 
 ## Installer decisions and diagnostics
 
-- Choose **Attiva con una licenza** and select the matching file. **Richiedi una licenza** exports a request without starting installation. If you start a trial afterwards, export a fresh request from the installed trial for conversion.
-- A clean installation offers **Inizia una prova gratuita**. For repair, keep the current configuration or supply a valid licence. Continuing without a new licence automatically preserves local data. Only a validated file enables **Ripristina da un backup**.
+- Choose **Ho già una licenza** and browse for the supplied file, **Richiedi una licenza** to save a JSON request, or **Prova gratuitamente Praxiom** to create a trial database. After exporting, close Setup or choose **Ho ricevuto la licenza**. Follow the [vendor verification instructions](vendor-quick-start.md).
+- For trial conversion export a fresh request from the installed trial. Activation keeps the trial database and its key. For licensed maintenance choose **Aggiorna o ripara Praxiom** or **Aggiorna la licenza**. Uninstall through Windows Settings → Apps.
+- **Mantieni il database esistente** is the default when local data exists. An existing licensed installation can explicitly choose **Crea un nuovo database** after confirmation. Setup keeps verified copies in `_db_backup` with a `_pre_new_` suffix outside automatic retention. Protect these copies. Only a verified licence enables **Ripristina da un backup**. Review the backup name, operation and destination before confirming replacement. For historical databases follow the [separate migration procedure](historical-migration.md).
 - Use an offline backup with any matching WAL. Setup verifies a disposable copy with the supplied licence before installation, then checks the staged copy before stopping the service. Select another backup if preflight fails.
 - **Mostra dettagli** shows approved phase messages only. Select text and copy with Ctrl+C. Do not forward raw logs or clinical files. If recovery is unverified or partial, keep the original backup and rollback directory intact and contact support. Verified file recovery covers the transaction's files and the original endpoint if previously running. It does not certify scheduled tasks, external downloads or a later failure during Windows installer registration.
 
@@ -37,8 +38,8 @@ Run `.\Setup\test-restore.ps1` on Windows with Inno Setup 6. It compiles an isol
 
 Run `Output\PraxiomSetup.exe` in a disposable Sandbox. Use a test backup and a licence issued for the machine ID and Windows user shown in that session.
 
-1. Select a damaged `.dat` file. Double-click **Avanti** and press Enter while verification runs. Expect one validation attempt, a moving activity bar and no available navigation or file controls. Dismiss the error and verify you can change the file and retry.
-2. Retry with the valid licence. Choose restore and select a backup. Go back to the licence page, choose an invalid licence and verify setup blocks advancement. Retry with a valid file and verify the default is **Crea un nuovo database** or **Mantieni il database esistente** and the old backup path is cleared. Go back and select **Inizia una prova gratuita** on a clean system. Verify trial installation skips both restore pages.
+1. Select a damaged `.dat` file. Double-click **Verifica licenza** and press Enter while verification runs. Expect one validation attempt, a moving activity bar and no available navigation or file controls. Dismiss the error and verify you can change the file and retry.
+2. Retry with the valid licence. Choose restore and select a backup. Go back to the licence page, choose an invalid licence and verify setup blocks advancement. Retry with a valid file and verify the default is **Crea un nuovo database** or **Mantieni il database esistente** and the old backup path is cleared. Go back and select **Prova gratuitamente Praxiom** on a clean system. Verify trial installation skips both restore pages.
 3. Install without a restore. Verify the moving progress bar during configuration, followed by file progress. Check that the finish page appears after configuration and the installed app opens.
 4. Create a synthetic patient record. From elevated PowerShell, run the installed `restore_script.ps1 -BackupPath <test.db>` during trial and again with a damaged installed licence. Expect rejection before service interruption or a pre-restore snapshot. Confirm the record is unchanged and remove the damaged test licence.
 5. Reinstall without a licence, then reinstall with a valid licence and choose **Mantieni il database esistente**. After each run verify the record, local backups and scheduled online backup task remain available. Check `_setup\install.log` for `skipAutoDbRestore=0`.
@@ -46,7 +47,7 @@ Run `Output\PraxiomSetup.exe` in a disposable Sandbox. Use a test backup and a l
 
 ## Service URL
 
-Setup uses `http://localhost:5000` by default. Use `PraxiomSetup.exe /PORT=5001` to request another local port, including on reinstall or upgrade. Repeat the option to retain a nondefault port. The service, web shortcuts and finish-page link use the same endpoint. If configuration fails, Setup restores the previous service command line and checks the original endpoint when the service was running.
+Setup uses `http://localhost:5000` by default. Use `PraxiomSetup.exe /PORT=5001` to request another local port, including on reinstall or upgrade. Without an override Setup keeps the installed localhost port. The service, web shortcuts and finish-page link use the same endpoint. If configuration fails, Setup restores the previous service command line and checks the original endpoint when the service was running.
 
 In a clean disposable Windows Sandbox, run `test-service-url.ps1 -ExpectedSandbox $env:COMPUTERNAME -Installer C:\Lab\current.exe -Upgrade C:\Lab\newer.exe` with two versions built with the same test trust anchors. The test requires free ports 5000 and 5001. It leaves the recovered service running on 5001 for inspection.
 

@@ -133,14 +133,36 @@ public sealed class VendorWorkflowTests(ProvisioningKeys keys) : IClassFixture<P
         Assert.Throws<OperatorError>(() => console.Execute("create"));
         var bad = Path.Combine(root.FullName, "tampered.json");
         Save(bad, request with { Proof = Convert.ToBase64String(new byte[384]) });
-        foreach (var path in new[] { bad, file })
-            foreach (var answer in new[] { "Example", path, "TRUSTED", "AUTHENTICATED", "YES" })
-                answers.Enqueue(answer);
+        foreach (var answer in new[] { "Example", bad, "TRUSTED", "AUTHENTICATED" })
+            answers.Enqueue(answer);
         Assert.Throws<CryptographicException>(() => console.Execute("create"));
         Assert.Empty(Directory.GetFiles(root.FullName, "*.recovery", SearchOption.AllDirectories));
+        Assert.DoesNotContain(messages, m => m.Contains("new customer (new database key)"));
+        foreach (var answer in new[] { "Example", file, "TRUSTED", "AUTHENTICATED", "YES" })
+            answers.Enqueue(answer);
         console.Execute("create");
         Assert.Contains(messages, m => m.Contains("new customer (new database key)"));
         Assert.Single(Directory.GetFiles(root.FullName, "license.dat", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void ExportedTrialAcceptsAuthenticatedReadOrIndependentCodeAndRejectsWrongCode()
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        try
+        {
+            var trial = Provisioning.TrialRequest(Guid.NewGuid(), "Test", "Operator", keys.Machine, keys.Recovery, key);
+            var path = Path.Combine(root.FullName, "request.json");
+            var exported = trial.ForExport();
+            var fileHash = Save(path, exported);
+            Assert.Equal(exported, Read<ActivationRequest>(path));
+            Assert.Equal(exported, Read<ActivationRequest>(path, trial.Fingerprint()));
+            Assert.Equal(exported, Read<ActivationRequest>(path, fileHash));
+            Assert.Throws<OperatorError>(() => Read<ActivationRequest>(path, new string('0', 64)));
+            var (registered, _) = Open().Issue([], "Conversion", false, Read<ActivationRequest>(path), keys.License);
+            Assert.Equal(trial.Data.RequestId, registered.KeyId);
+        }
+        finally { CryptographicOperations.ZeroMemory(key); }
     }
 
     private sealed class WindowsFactAttribute : FactAttribute

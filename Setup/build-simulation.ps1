@@ -60,7 +60,8 @@ try {
     $exe = Get-Item "$root\Setup\Output\PraxiomSetup.exe"
     if ($exe.VersionInfo.FileDescription -notlike '*SIMULATION*') { throw 'Simulation marking missing.' }
     foreach ($project in 'Praxiom.App','Praxiom.LicenseGenerator') {
-        $dll = "$root\$project\bin\Release\net10.0\win-x64\Praxiom.Services.dll"
+        $framework = if ($project -eq 'Praxiom.App') { 'net10.0' } else { 'net10.0-windows' }
+        $dll = "$root\$project\bin\Release\$framework\win-x64\Praxiom.Services.dll"
         $bytes = [IO.File]::ReadAllBytes($dll)
         $marker = ($anchors[0] -split '\n')[1]
         if (![Text.Encoding]::Unicode.GetString($bytes).Contains($marker) -and

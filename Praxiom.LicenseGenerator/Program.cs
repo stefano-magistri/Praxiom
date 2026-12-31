@@ -2,6 +2,12 @@ using Praxiom.LicenseGenerator;
 using Praxiom.Services.Licensing;
 using Microsoft.Win32;
 
+#if MIGRATION_UI
+if (args.Length == 0 && Path.GetFileNameWithoutExtension(Environment.ProcessPath) is
+    "PraxiomMigration-SIMULATION" or "PraxiomMigration-PRODUCTION" or "PraxiomMigration-QA")
+    return MigrationForm.Run();
+#endif
+
 if (args is ["--help"] or ["-h"] or ["help"])
 {
     PrintUsage();
@@ -20,7 +26,7 @@ if (args is ["vendor", var operation])
 if (args is ["migrate-historical", var source, var destination])
     return OperatingSystem.IsWindows() ? HistoricalMigration.Run(source, destination) : 1;
 
-if (args is ["setup-request" or "setup-check" or "setup-stage", ..])
+if (args is ["setup-installed" or "setup-request" or "setup-check" or "setup-stage", ..])
     return OperatingSystem.IsWindows() ? InstallerProvisioning.Run(args) : 1;
 
 if (args is ["check-db", var database, var secretFile])

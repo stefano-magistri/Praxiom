@@ -41,7 +41,7 @@ if (!$Version) { throw 'Missing installer version.' }
 $destination = "$PSScriptRoot\tmp\LicenseValidator"
 $helper = "$destination\Praxiom.LicenseGenerator.exe"
 if (Test-Path -LiteralPath $helper) { throw 'Stale helper in publish directory.' }
-dotnet publish "$PSScriptRoot\..\Praxiom.LicenseGenerator\Praxiom.LicenseGenerator.csproj" -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true "/p:PRAXIOM_PROVISIONING_PUBLIC_KEY=$signer" "/p:PRAXIOM_RECOVERY_PUBLIC_KEY=$recipient" -o $destination
+dotnet publish "$PSScriptRoot\..\Praxiom.LicenseGenerator\Praxiom.LicenseGenerator.csproj" -c Release -r win-x64 --self-contained true /p:MigrationUI=true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true "/p:PRAXIOM_PROVISIONING_PUBLIC_KEY=$signer" "/p:PRAXIOM_RECOVERY_PUBLIC_KEY=$recipient" -o $destination
 if ($LASTEXITCODE) { throw 'Helper publishing failed.' }
 
 # Check all three public keys inside the actual self-contained executable.
@@ -65,4 +65,6 @@ $mode = if ($simulation) { 'SIMULATION' } elseif ($QA) { 'QA' } else { 'PRODUCTI
 $utility = "$PSScriptRoot\Output\PraxiomMigration-$mode.exe"
 Copy-Item -LiteralPath $helper -Destination $utility -Force
 if ((Get-FileHash $utility).Hash -cne (Get-FileHash $helper).Hash) { throw 'Utility copy mismatch.' }
+$help = & $utility --help
+if ($LASTEXITCODE -or !($help -match 'migrate-historical')) { throw 'Migration CLI unavailable.' }
 Write-Host "Verified migration utility: $utility"

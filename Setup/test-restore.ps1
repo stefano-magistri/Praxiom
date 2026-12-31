@@ -16,6 +16,33 @@ if ($preflight -lt 0 -or $preflight -gt $configuration.IndexOf("Write-Output 'PR
 foreach ($marker in [regex]::Matches($configuration, "Write-Output '(PRAXIOM:[A-Z]+)'")) {
     if (!$source.Contains("'" + $marker.Groups[1].Value + "': Phase(")) { throw 'Missing progress message.' }
 }
+# Exercise only the staging block, never the service or installed paths.
+$errors = $null
+$tree = [Management.Automation.Language.Parser]::ParseInput($configuration, [ref]$null, [ref]$errors)
+if ($errors) { throw $errors[0] }
+$block = $tree.Find({
+    param($node)
+    $node -is [Management.Automation.Language.IfStatementAst] -and
+        $node.Clauses[0].Item1.Extent.Text -eq '$env:newDatabase -eq ''1'''
+}, $false)
+if (!$block) { throw 'Missing new database recovery step' }
+$save = [scriptblock]::Create($block.Clauses[0].Item2.Statements[0].Extent.Text)
+$lab = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
+try {
+    $stage = $lab.CreateSubdirectory('stage').FullName
+    $backup = $lab.CreateSubdirectory('backup').FullName
+    [IO.File]::WriteAllText("$stage\app.db", 'synthetic')
+    [IO.File]::WriteAllText("$stage\app.db-wal", 'pending')
+    try { & $save; throw 'Pending WAL was accepted' }
+    catch { if ($_.Exception.Message -ne 'Incomplete checkpoint') { throw } }
+    if (![IO.File]::Exists("$stage\app.db")) { throw 'Staged database lost' }
+    [IO.File]::WriteAllText("$stage\app.db-wal", '')
+    & $save
+    $saved = @(Get-ChildItem -LiteralPath $backup -Filter 'app_pre_new_*.db')
+    if ($saved.Count -ne 1 -or [IO.File]::ReadAllText($saved[0].FullName) -ne 'synthetic' -or
+        (Get-ChildItem -LiteralPath $stage)) { throw 'Invalid pre-replacement recovery copy' }
+} finally { $lab.Delete($true) }
+
 $temp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid()))
 try {
     $script = @'
@@ -46,12 +73,12 @@ begin
 end;
 
 '@
-    foreach ($name in 'ChoosePreserve','ToggleDetails','Phase','BeginWork','EndWork','ReportFailure','SetupOutput','FailureText','CopyFingerprint','ShowFingerprint','ExportActivation','ResetRestoreSelection','HasValidatedLicense','InitializeWizard','GetMachineId',
+    foreach ($name in 'ToggleDetails','Phase','BeginWork','EndWork','ReportFailure','SetupOutput','FailureText','ExportActivation','ResetRestoreSelection','HasValidatedLicense','StartFresh','InitializeWizard','GetMachineId',
             'GetAllowedUsername','ShouldRestoreDatabase','GetRestoreBackupPath','NextButtonClick',
-            'ShouldSkipPage','GetConfiguredUrl','GetInstallParams') {
+            'ShouldSkipPage','GetConfiguredUrl','GetInstallParams','UpdateReadyMemo','ShouldOpenInstalledApplication') {
         $routine = [regex]::Match($source, "(?ms)^(function|procedure) $name\b(?![^\r\n]*forward;).*?^end;")
         if (!$routine.Success) { throw "Missing wizard routine $name" }
-        $script += "`r`n" + $routine.Value.Replace('procedure InitializeWizard;', 'procedure BuildPages;').Replace('{commonappdata}', '{src}')
+        $script += "`r`n" + $routine.Value.Replace('procedure InitializeWizard;', 'procedure BuildPages;').Replace('{commonappdata}', '{src}').Replace('{app}', '{src}')
     }
     $script += @'
 
@@ -75,19 +102,24 @@ procedure InitializeWizard;
 begin
   BuildPages;
   if FileExists(ExpandConstant('{src}\Praxiom\app.db')) then begin
-    Check(Preserve.Caption = 'Mantieni la licenza esistente', 'Licensed repair');
+    Check(Journey.CheckListBox.Items[2] = 'Aggiorna o ripara Praxiom', 'Licensed repair');
     Check(RestoreOptionPage.CheckListBox.Items[0] = 'Mantieni il database esistente', 'Keep local data');
   end else begin
-    Check(Preserve.Caption = 'Inizia una prova gratuita', 'Clean installation');
+    Check(Journey.CheckListBox.Items[2] = 'Prova gratuitamente Praxiom', 'Clean installation');
     Check(RestoreOptionPage.CheckListBox.Items[0] = 'Crea un nuovo database', 'New database');
   end;
   Check(GetConfiguredUrl('') = 'http://localhost:5001', 'Requested shortcut and launch URL');
   Check(Pos('--app-url ' + AddQuotes(GetConfiguredUrl('')), GetInstallParams('')) > 0, 'Service URL');
-  LicenseMachineIdEdit.Text := 'test-machine';
-  LicenseAllowedUserEdit.Text := 'test-user';
-  Check(NextButtonClick(LicensePage.ID), 'Trial');
+  MachineId := 'test-machine';
+  AllowedUsername := 'test-user';
+  Journey.SelectedValueIndex := 1;
+  Check(not ShouldSkipPage(RequestPage.ID) and ShouldSkipPage(LicensePage.ID), 'Request only');
+  Check(NextButtonClick(SavedPage.ID) and not ShouldSkipPage(LicensePage.ID), 'Licence received');
+  Journey.SelectedValueIndex := 2;
+  Check(NextButtonClick(Journey.ID) and ShouldSkipPage(LicensePage.ID), 'Trial or silent preservation');
   RestoreOptionPage.SelectedValueIndex := 1;
   CheckRestore(False, False);
+  Journey.SelectedValueIndex := 0;
   LicensePage.Values[0] := ExpandConstant('{srcexe}');
   Check(not NextButtonClick(LicensePage.ID), 'Invalid licence');
   CheckRestore(False, False);
@@ -97,6 +129,14 @@ begin
   RestoreOptionPage.SelectedValueIndex := 1;
   RestoreFilePage.Values[0] := 'backup.db';
   CheckRestore(True, True);
+  Check(Pos('backup.db', UpdateReadyMemo(' ', #13#10, '', '', '', '', '', '')) > 0, 'Summary shows selected backup');
+  Check(not ShouldOpenInstalledApplication(), 'No launch before success');
+  Configured := True;
+  Check(ShouldOpenInstalledApplication(), 'Launch after success');
+  InstallFailed := True;
+  Check(not ShouldOpenInstalledApplication(), 'No launch after failure');
+  Check(Pos('recuperata', FailureText('ERROR: Avvio|RECOVERED')) > 0, 'Verified recovery');
+  Check(Pos('recuperata', FailureText('ERROR: Avvio|PARTIAL')) = 0, 'Unverified recovery');
   RestoreFilePage.Values[0] := ExpandConstant('{srcexe}');
   Check(not NextButtonClick(RestoreFilePage.ID), 'Reject incompatible backup');
   AcceptBackup := True;
@@ -128,8 +168,19 @@ begin
   Check(NextButtonClick(LicensePage.ID), 'Changed licence');
   CheckRestore(True, False);
   RestoreOptionPage.SelectedValueIndex := 1;
-  Preserve.Checked := True;
-  Check(NextButtonClick(LicensePage.ID), 'Return to trial');
+  if ExistingLicense then begin
+    RestoreOptionPage.SelectedValueIndex := 2;
+    Check(StartFresh() and (Pos('--new-database', GetInstallParams('')) > 0), 'Explicit new database');
+    UsingInstalled := True;
+    ValidatedLicensePath := '';
+    RestoreOptionPage.SelectedValueIndex := 1;
+    CheckRestore(True, True);
+  end;
+  ExistingTrial := True;
+  ExistingLicense := False;
+  CheckRestore(False, False);
+  Journey.SelectedValueIndex := 2;
+  Check(NextButtonClick(Journey.ID), 'Return to trial');
   CheckRestore(False, False);
   SaveStringToFile(ExpandConstant('{src}\result.txt'), 'PASS', False);
   Abort;

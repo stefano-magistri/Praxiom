@@ -13,11 +13,17 @@ The address book and path settings are protected under `%LOCALAPPDATA%\Praxiom\V
 
 ## Issue or reissue
 
-1. Ask the recipient to click **Richiedi una licenza** to export the activation request. For an existing trial, reopen Setup and export **after** installing the trial. Ask them to click **Copia codice SHA-256** and send the complete 64-character fingerprint through a separate trusted channel. Do not calculate the confirmation from the received file.
+1. Ask the recipient to choose **Richiedi una licenza → Esporta richiesta di attivazione** on the destination computer. Save the JSON and send it securely. For an existing trial export **after** installation. The operator must use the matching environment. No code is requested from the customer during a normal authenticated handoff.
 2. Mount the configured media. Use **Create Customer Licence** once for a genuinely new customer. Check the displayed list for aliases first. For renewal or a replacement computer use **Reissue Customer Licence**, select the customer number and use a fresh request from the target machine. Reissue keeps the original customer and database key IDs.
-3. Paste or drag the request path into the terminal. By default enter the independently confirmed fingerprint. A mismatch stops issuance. Investigate before retrying. Only if you independently authenticated both the customer and the exact file transfer (for example an in-person handoff under continuous custody), type `TRUSTED`, then `AUTHENTICATED`. Ordinary email, a hash sent with the file or an embedded hash cannot establish this. The request JSON stays unchanged. Hashing the entire file including its own fingerprint would be circular.
+3. Paste or drag the request path into the terminal. Choose one verification method.
+   - **Trusted transfer.** If you independently authenticated the customer and the exact file transfer, type `TRUSTED`, then `AUTHENTICATED`. An example is an in-person handoff under continuous custody. No manual hash entry is needed. Ordinary email, the request signature and an embedded fingerprint cannot establish sender identity.
+   - **Independent check.** Ask the customer to run `(Get-FileHash -Algorithm SHA256 -LiteralPath 'C:\path\activation-request.json').Hash` on their own saved original. Obtain the 64 characters over a separate authenticated channel and enter them instead of `TRUSTED`. Never calculate this confirmation from the received copy. Stop and investigate a mismatch.
 4. Check the environment, name, machine, user and operation. **New customer** creates a new key. **Trial conversion** uses Create with the installed trial request and preserves its key. **Licence reissuance** uses the registered key. Type `YES` only for the expected operation. Use `NO` or Ctrl+C to cancel. Correct invalid selections and input at the prompt.
 5. Send **only** the new `license.dat` from the printed outbox directory. First issuance writes and verifies both encrypted recovery copies before releasing the licence. Do not send the operator profile, keys or recovery files.
+
+### Request compatibility
+
+The optional `fingerprintSha256` field is uppercase SHA-256 over the UTF-8 serialization of the original typed `data` and `proof` properties in that order. It excludes itself. Verification recomputes this digest, independently verifies the RSA proof and retains the machine and customer checks. The current vendor utility accepts previous requests without metadata. Update the operator tool before accepting new files. The independent check accepts the original file digest or the canonical digest obtained separately from the trusted source. Never rely on the field in the received file.
 
 ## Verify and back up
 

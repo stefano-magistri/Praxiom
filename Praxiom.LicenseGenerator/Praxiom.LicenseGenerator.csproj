@@ -7,12 +7,20 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Only the packaged Windows helper includes the desktop interface. Keep CLI console I/O. -->
+  <PropertyGroup Condition="'$(MigrationUI)' == 'true'">
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <DefineConstants>$(DefineConstants);MIGRATION_UI</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <AssemblyMetadata Include="ProvisioningSigner" Value="$(PRAXIOM_PROVISIONING_PUBLIC_KEY)" />
     <AssemblyMetadata Include="RecoveryRecipient" Value="$(PRAXIOM_RECOVERY_PUBLIC_KEY)" />
     <InternalsVisibleTo Include="Praxiom.Services.Tests" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.8" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Condition="'$(MigrationUI)' != 'true'" Version="10.0.0" />
     <ProjectReference Include="..\Praxiom.Services\Praxiom.Services.csproj" />
   </ItemGroup>
 

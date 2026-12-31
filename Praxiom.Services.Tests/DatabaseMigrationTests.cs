@@ -19,6 +19,24 @@ public sealed class DatabaseMigrationTests : IDisposable
 
     public void Dispose() => root.Delete(recursive: true);
 
+    [Fact]
+    public void MigrationPickerRejectsInstalledFilesAndUsedOrMissingDestinations()
+    {
+        var source = Path.Combine(root.FullName, "legacy.db");
+        File.WriteAllText(source, "synthetic");
+        var installed = root.CreateSubdirectory("installed").FullName;
+        var active = Path.Combine(installed, "app.db");
+        File.WriteAllText(active, "installed");
+        var output = Path.Combine(root.FullName, "unused");
+        HistoricalMigration.ValidatePaths(source, output, installed);
+        Assert.False(Directory.Exists(output));
+        foreach (var invalid in new[] { source, installed, root.FullName, Path.Combine(output, "nested"), Path.Combine(installed, "new") })
+            Assert.Throws<HistoricalMigration.Failure>(() => HistoricalMigration.ValidatePaths(source, invalid, installed));
+        Assert.Throws<HistoricalMigration.Failure>(() => HistoricalMigration.ValidatePaths(active, output, installed));
+        Assert.Throws<HistoricalMigration.Failure>(() => HistoricalMigration.ValidatePaths(output, source, installed));
+        Assert.Equal("installed", File.ReadAllText(active));
+    }
+
     // Rebuild the provider between stages so no pooled handle or tracked entity survives a restart.
     private void WithDatabase(Action<ApplicationDbContext> action, string key = "")
     {
@@ -76,7 +94,8 @@ public sealed class DatabaseMigrationTests : IDisposable
                 File.Copy(Path.Combine(root.FullName, "app.db") + suffix, source + suffix);
         }, old);
         var originals = Directory.GetFiles(root.FullName, "cold.db*").ToDictionary(x => x, File.ReadAllBytes);
-        HistoricalMigration.Migrate(source, output, old, customer);
+        var counts = HistoricalMigration.Migrate(source, output, old, customer);
+        Assert.Equal(new HistoricalMigration.Counts(2, 2, 2), counts);
         foreach (var pair in originals) Assert.Equal(pair.Value, File.ReadAllBytes(pair.Key));
         var restored = Path.Combine(root.FullName, "restore.db");
         File.Copy(Assert.Single(Directory.GetFiles(output)), restored);

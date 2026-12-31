@@ -205,7 +205,7 @@ internal sealed class VendorConsole(string home, bool qa, Func<string, string> a
         {
             var file = ask("Paste or drag the activation request file here").Trim('"');
             if (!File.Exists(file)) { Console.Error.WriteLine("Request file not found."); continue; }
-            var fingerprint = ask("Enter the separately confirmed SHA-256, or TRUSTED only for an independently authenticated transfer");
+            var fingerprint = ask("Authenticated customer channel: type TRUSTED. Otherwise enter the independently confirmed SHA-256");
             trustedTransfer = fingerprint == "TRUSTED";
             if (!trustedTransfer && (fingerprint.Length != 64 || !fingerprint.All(Uri.IsHexDigit)))
             {
@@ -225,8 +225,9 @@ internal sealed class VendorConsole(string home, bool qa, Func<string, string> a
             }
             Console.Error.WriteLine("Invalid request. Trial conversions require Create Customer Licence.");
         }
-        if (trustedTransfer && ask("Confirm customer identity and integrity of this exact file via an authenticated channel. Type AUTHENTICATED") != "AUTHENTICATED")
+        if (trustedTransfer && ask("Confirm independently authenticated sender and file integrity (never trust an embedded code alone). Type AUTHENTICATED") != "AUTHENTICATED")
             throw new OperatorError("Cancelled.");
+        using (var recipient = RSA.Create()) Provisioning.VerifyRequest(request, recipient);
         var action = reissue ? "licence reissuance (original key)" :
             request.Data.TrialEnvelope != null ? "trial conversion (preserve trial data)" : "new customer (new database key)";
         while (true)

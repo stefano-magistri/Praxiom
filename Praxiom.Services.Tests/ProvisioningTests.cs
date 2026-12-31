@@ -28,6 +28,27 @@ public sealed class ProvisioningTests(ProvisioningKeys keys) : IClassFixture<Pro
     private const string User = @"TEST\doctor";
     private readonly Guid customer = Guid.NewGuid();
 
+    [Fact, Trait("Category", "Unit")]
+    public void ActivationFingerprintCoversCanonicalDataAndProofWithoutChangingLegacySignatures()
+    {
+        var legacy = Request();
+        var canonical = Provisioning.Serialize(legacy);
+        Assert.DoesNotContain("fingerprint", canonical);
+        var exported = legacy.ForExport();
+        var expected = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical)));
+        Assert.Equal(expected, exported.FingerprintSha256);
+        var json = Provisioning.Serialize(exported);
+        Assert.Equal(legacy, Provisioning.Parse<ActivationRequest>(canonical));
+        Assert.Equal(exported, Provisioning.Parse<ActivationRequest>("  " + json.Replace(",", ",\n")));
+        Assert.Throws<JsonException>(() => Provisioning.Parse<ActivationRequest>(json.Replace(expected, "BAD")));
+        Assert.Throws<JsonException>(() => Provisioning.Parse<ActivationRequest>(json.Replace(legacy.Data.MachineId, "OTHER")));
+        Assert.Throws<JsonException>(() => Provisioning.Parse<ActivationRequest>(
+            Provisioning.Serialize(exported with { Proof = "different" })));
+        var forged = (exported with { Data = exported.Data with { MachineId = "OTHER" } }).ForExport();
+        Assert.Throws<CryptographicException>(() => Provisioning.Issue(forged, customer,
+            keys.License.ExportPkcs8PrivateKeyPem(), keys.Signer, keys.Recovery));
+    }
+
     private ActivationRequest Request(string user = User) => Provisioning.Request(Guid.NewGuid(), Machine, user, keys.Machine);
 
     private (LicenseContainer Container, ProvisioningPayload Archive) Issue(Guid? id = null, string user = User) =>

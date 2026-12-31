@@ -88,6 +88,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Provisioning failed' }
     Copy-Item "$PSScriptRoot\backup_script.ps1","$PSScriptRoot\restore_script.ps1" $stage
 
+    if ($env:newDatabase -eq '1' -or $env:skipAutoDbRestore -eq '1') {
+        if (!(Test-Path "$stage\license.dat" -PathType Leaf)) { throw 'Licence required' }
+        if ((Test-Path "$root\secrets\encryption-key.json") -and !(Test-Path "$root\license.dat")) {
+            throw 'Preserve trial data during conversion'
+        }
+    }
+    if ($env:newDatabase -eq '1' -and !(Test-Path "$root\license.dat")) { throw 'Existing licence required' }
+
     if ($env:skipAutoDbRestore -eq '1') {
         Write-Output 'PRAXIOM:BACKUP'
         $step = 'Verifica del backup selezionato'
@@ -128,6 +136,18 @@ try {
         else {
             & $helper check-db "$stage\$name" '-'
             if ($LASTEXITCODE -ne 0) { throw 'Invalid local database' }
+        }
+    }
+
+    if ($env:newDatabase -eq '1') {
+        # Only move validated, checkpointed staging copies. The originals stay in the rollback set.
+        foreach ($name in 'app.db','app_unencrypted.db') {
+            $candidate = "$stage\$name"
+            if (!(Test-Path -LiteralPath $candidate)) { continue }
+            if ((Test-Path "$candidate-wal") -and (Get-Item "$candidate-wal").Length) { throw 'Incomplete checkpoint' }
+            $snapshot = Join-Path $backup "$([IO.Path]::GetFileNameWithoutExtension($name))_pre_new_$([guid]::NewGuid()).db"
+            [IO.File]::Move($candidate, $snapshot)
+            foreach ($suffix in '-wal','-shm') { [IO.File]::Delete("$candidate$suffix") }
         }
     }
 
@@ -219,7 +239,8 @@ try {
             [Environment]::SetEnvironmentVariable('PLAYWRIGHT_BROWSERS_PATH',$oldBrowser,'Machine')
         }
         if ($stopped) { Start-Service $service; Wait-Ready $oldUrl }
-        if ($changed.Count) { $outcome = 'FILES_VERIFIED' }
+        if ($changed.Count -and $stopped) { $outcome = 'RECOVERED' }
+        elseif ($changed.Count) { $outcome = 'FILES_VERIFIED' }
         elseif ($stopped) { $outcome = 'SERVICE_VERIFIED' }
     } catch {
         $keep = $true

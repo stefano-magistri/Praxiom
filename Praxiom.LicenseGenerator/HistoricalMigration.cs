@@ -48,7 +48,26 @@ internal static class HistoricalMigration
         return 20;
     }
 
-    internal static void Migrate(string source, string destination, string historical, string customer)
+    internal sealed record Counts(long Patients, long Therapies, long Templates);
+
+    internal static void ValidatePaths(string source, string destination, string installation)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installation)) + Path.DirectorySeparatorChar;
+        foreach (var path in new[] { source, destination })
+        {
+            Require(Path.IsPathFullyQualified(path) && !Path.GetFullPath(path).StartsWith(root, StringComparison.OrdinalIgnoreCase),
+                "Choose paths outside the installation.");
+            for (var folder = Directory.GetParent(path); folder != null; folder = folder.Parent)
+                Require(!folder.Attributes.HasFlag(FileAttributes.ReparsePoint), "Choose a local directory without links.");
+        }
+        Require(File.Exists(source) && !File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint),
+            "Source unavailable.");
+        Require(Directory.GetParent(destination) is { Exists: true } && !Path.Exists(destination),
+            "Choose an unused destination.");
+    }
+
+    internal static Counts Migrate(string source, string destination, string historical, string customer,
+        IProgress<string>? progress = null)
     {
         Require(!string.IsNullOrWhiteSpace(historical) && !string.IsNullOrWhiteSpace(customer)
             && historical != customer, "Distinct non-empty keys required.");
@@ -61,7 +80,10 @@ internal static class HistoricalMigration
         var phase = "Source unavailable. Stop all writers and check the database and WAL.";
         try
         {
+            Counts counts;
+            progress?.Report("Copia del database e del registro delle modifiche");
             Snapshot(source, copy);
+            progress?.Report("Verifica della chiave originale, integrità e struttura");
             phase = "Historical key incorrect or snapshot damaged.";
             using var oldFactory = new SqlLiteDbEncryptionService(historical);
             using var newFactory = new SqlLiteDbEncryptionService(customer);
@@ -85,7 +107,9 @@ internal static class HistoricalMigration
                     SELECT 1 FROM TherapyTemplates WHERE Deleted=0 GROUP BY Title HAVING COUNT(*)>1 LIMIT 1
                     """) == null, "Duplicate active therapy template titles. Stop for clinical review.");
                 phase = "Encrypted export failed.";
+                progress?.Report("Esportazione nel database cifrato del cliente");
                 Export(old, output, customer);
+                progress?.Report("Applicazione delle migrazioni di Praxiom");
                 phase = "EF migration failed. No output published.";
                 using (var upgraded = newFactory.CreateConnectionForPath(output))
                 {
@@ -96,6 +120,7 @@ internal static class HistoricalMigration
                 }
                 phase = "Post-migration verification failed.";
                 using var result = newFactory.CreateConnectionForPath(output);
+                progress?.Report("Verifica di integrità, relazioni e confronto dei dati");
                 CheckDatabase(result);
                 using var final = Context(result);
                 Require(final.Database.GetAppliedMigrations().SequenceEqual(chain), phase);
@@ -103,6 +128,9 @@ internal static class HistoricalMigration
                 Compare(old, result, "Patients", "PatientId");
                 Compare(old, result, "Therapies", "TherapyId");
                 Compare(old, result, "TherapyTemplates", "Id");
+                counts = new((long)Scalar(result, "SELECT COUNT(*) FROM Patients")!,
+                    (long)Scalar(result, "SELECT COUNT(*) FROM Therapies")!,
+                    (long)Scalar(result, "SELECT COUNT(*) FROM TherapyTemplates")!);
                 if (applied.Length >= 5)
                     Compare(old, result, "ClinicSettings", "Id");
                 Require(Equals(Scalar(result, "SELECT COUNT(*) FROM ClinicSettings"), 1L)
@@ -120,6 +148,7 @@ internal static class HistoricalMigration
             Require(stage.GetFileSystemInfos() is [{ Name: "app.db" }], "Unexpected sidecar files.");
             phase = "Unable to publish verified output.";
             Directory.Move(stage.FullName, target.FullName);
+            return counts;
         }
         catch (Failure) { throw; }
         catch { throw new Failure(phase); }
