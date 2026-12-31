@@ -34,19 +34,25 @@ These 1440 × 1000 screenshots show the running application with demo data. Sele
 
 Praxiom includes a Windows installer with machine- and user-bound licence validation, an optional database-restore step, and an application launch option at the end of installation. Choose [activation, request export or a free trial](Setup/README.md#installer-decisions-and-diagnostics). The [historical migration utility](Setup/historical-migration.md) runs separately after licensed installation.
 
-The screenshots below show an earlier installer. Follow the current [wizard instructions](Setup/README.md#installer-decisions-and-diagnostics) for activation, repair and removal.
+These screenshots show the current Windows wizard with simulated licence and installation results. Select an image to enlarge it.
 
-| Licence verification | Database restore |
+| Choose an activation option | Save a licence request |
 | --- | --- |
-| ![Installer licence validation screen](docs/screenshots/01_installer.png) | ![Installer database restore options](docs/screenshots/02_installer.png) |
+| ![Choose an existing licence, request a licence or start a seven-day trial](docs/screenshots/installer-activation.png) | ![Saved activation request with its location and instructions for sending it to the vendor](docs/screenshots/installer-request.png) |
 
-| Installation progress | Installation complete |
+| Select the licence file | Choose the database |
 | --- | --- |
-| ![Praxiom installation in progress](docs/screenshots/03_installer.png) | ![Praxiom installation completed](docs/screenshots/04_installer.png) |
+| ![Browse for the licence file supplied for this computer](docs/screenshots/installer-licence.png) | ![Create a new database or restore a compatible backup](docs/screenshots/installer-database.png) |
 
-| Existing installation / upgrade | Uninstall confirmation |
+| Review the installation | View progress |
 | --- | --- |
-| ![Prompt when an existing Praxiom installation is detected](docs/screenshots/01_Uninistall.png) | ![Praxiom uninstall confirmation dialog](docs/screenshots/02_Uninistall.png) |
+| ![Summary of the operation, licence, database and destination](docs/screenshots/installer-summary.png) | ![Installation progress with technical details expanded](docs/screenshots/installer-progress.png) |
+
+| Launch Praxiom | Update or repair an existing installation |
+| --- | --- |
+| ![Completion page showing licence, database and service status with Avvia Praxiom selected](docs/screenshots/installer-complete.png) | ![Maintenance options to update the licence, request a licence or repair Praxiom](docs/screenshots/installer-maintenance.png) |
+
+To uninstall, use **Settings → Apps → Installed apps** in Windows. See [installation and recovery](Setup/README.md#installation-and-recovery) before removing or reinstalling Praxiom.
 
 ## Solution structure
 
