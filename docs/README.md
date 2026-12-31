@@ -24,7 +24,7 @@ In **Terapie** trovi le [Terapie precompilate](screenshots/templates.png). Scegl
 ## Materiali di riferimento
 
 - [Demo con menu laterale](Praxiom-sidebar-demo.html) — sorgente della demo pubblica. Per provarla nel browser usa il collegamento in cima alla pagina.
-- [Prototipo originale](Praxiom-prototype.html) — riferimento storico con barra superiore. La pagina Design system è riservata alla progettazione.
+- [Simulazione del programma di installazione](praxiom-installer-journey.html) — esempio interattivo con dati fittizi. Non installa Praxiom.
 - [Scelte tecniche per l’editor](wysiwyg-prototype.md).
 
 Per aggiornare le schermate dell’app, usa una copia temporanea del database dimostrativo come nei [test Playwright](../Praxiom.E2E/README.md). Inserisci solo dati di esempio, acquisisci la finestra a 1440 × 1000 pixel in PNG e mantieni i nomi dei file. Controlla le immagini in **Guida** e nel [README principale](../README.md).

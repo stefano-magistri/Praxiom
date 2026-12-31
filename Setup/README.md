@@ -36,7 +36,7 @@ Run `.\Setup\test-restore.ps1` on Windows with Inno Setup 6. It compiles an isol
 
 ### Windows Sandbox checks (including QA-008)
 
-Run `Output\PraxiomSetup.exe` in a disposable Sandbox. Use a test backup and a licence issued for the machine ID and Windows user shown in that session.
+Use [Build Simulation Installer](vendor-quick-start.md#simulation-build) and run `PraxiomSetup-SIMULATION.exe` in a disposable Sandbox. Use synthetic backups and issue the QA licence from the guest request using the matching QA identity.
 
 1. Select a damaged `.dat` file. Double-click **Verifica licenza** and press Enter while verification runs. Expect one validation attempt, a moving activity bar and no available navigation or file controls. Dismiss the error and verify you can change the file and retry.
 2. Retry with the valid licence. Choose restore and select a backup. Go back to the licence page, choose an invalid licence and verify setup blocks advancement. Retry with a valid file and verify the default is **Crea un nuovo database** or **Mantieni il database esistente** and the old backup path is cleared. Go back and select **Prova gratuitamente Praxiom** on a clean system. Verify trial installation skips both restore pages.
@@ -81,19 +81,19 @@ Run `pwsh -File Setup/test-installer-trust.ps1` and `pwsh -File Setup/test-resto
 
 #### Installation and recovery
 
-1. For a new licensed installation, select **Esporta richiesta di attivazione**. Send the JSON privately and confirm its fingerprint separately. Keep the machine and Windows account unchanged. Obtain a single `license.dat` using the [vendor instructions](../Praxiom.LicenseGenerator/README.md). Select it in the wizard. For unattended operation use `/LICENSE="C:\path\license.dat"`.
-2. For a new trial leave the file blank. Setup generates a random key and saves its signed, vendor-encrypted recovery request inside the DPAPI-protected installation metadata. Reopen Setup after installing and export that request. Keep an independent offline copy with database backups. A request exported before trial installation cannot convert that trial. Until exported, loss of the machine can also destroy its only recovery material.
+1. For a new licensed installation, select **Richiedi una licenza → Esporta richiesta di attivazione**. Send the JSON privately. Follow the [vendor quick start](vendor-quick-start.md#issue-or-reissue). An authenticated handoff requires no manual SHA-256 entry. Otherwise use independent verification. On the same computer and Windows account, choose **Ho ricevuto la licenza** or reopen Setup and choose **Ho già una licenza**. Select the supplied `license.dat`. For unattended operation use `/LICENSE="C:\path\license.dat"`.
+2. For a new trial choose **Prova gratuitamente Praxiom**. Setup generates a random key and saves its signed, vendor-encrypted recovery request inside the DPAPI-protected installation metadata. Reopen Setup after installing and export that request. Keep an independent offline copy with database backups. A request exported before trial installation cannot convert that trial. Until exported, loss of the machine can also destroy its only recovery material.
 3. To convert, use the exported trial request for first issuance. The vendor verifies the fingerprint and provisions the original key. Setup rejects an unrelated key or identity. On computer loss the vendor needs the escrow request or verified archive and a fresh replacement request. Register the original trial request before reissuing to the replacement machine.
-4. For repair leave the licence blank to retain the current token and secret. Uninstall retains the secrets directory, installed token and local backups. Never delete these to force a reinstall. A missing secret with existing data requires supervised recovery. Legacy DPAPI installations keep their original key. The historically exposed shared key remains a risk until a separately approved conversion. Do not assign a fresh key to an old database.
+4. For licensed repair choose **Aggiorna o ripara Praxiom** and keep the existing database. Before uninstalling, verify a separate encrypted backup. On reinstall confirm **Mantieni il database esistente** before continuing. Uninstall retains the secrets directory, installed token and local backups. Never delete these to force a reinstall. A missing secret with existing data requires supervised recovery. Legacy DPAPI installations keep their original key. The historically exposed shared key remains a risk until a separately approved conversion. Do not assign a fresh key to an old database.
 
 Use only closed, trusted backup files. Keep a matching WAL beside the database if present. Setup and manual recovery verify copies, rebuild SHM and checkpoint WAL. A manual restore retains a verified pre-restore snapshot under `_db_backup`. If the installed database cannot be snapshotted, stop and preserve the database, sidecars and protected secret for supervised recovery. If automatic recovery itself fails, retain the indicated snapshot or setup directory. Do not retry over it. Power loss, storage failure and an unrelated writer are outside the process rollback guarantee.
 
 On disposable Windows Sandbox instances only, run the following from elevated Windows PowerShell with synthetic data.
 
-1. On a blank guest, run `test-installation.ps1 -ExpectedSandbox $env:COMPUTERNAME -Installer C:\Lab\PraxiomSetup.exe`. It blocks the secret directory and occupies the service port. Both attempts must fail without a residual service or executable.
+1. On a blank guest, run `test-installation.ps1 -ExpectedSandbox $env:COMPUTERNAME -Installer C:\Lab\PraxiomSetup-SIMULATION.exe`. It blocks the secret directory and occupies the service port. Both attempts must fail without a residual service or executable.
 2. Install normally, seed synthetic records and use a valid guest licence. Run `test-recovery.ps1 -ExpectedSandbox $env:COMPUTERNAME`. It checks wrong-key and corruption rejection, injects one startup failure and verifies rollback and successful restore.
 3. Run `test-repair.ps1` with the same version and a higher version while the script holds the original secret aside. Expect nonzero exits and unchanged installed version, helper, records, service and task. Repeat with the original secret and verify the record relationships and trial start.
-4. Inspect Setup and install logs for the disposable canary and its encoded form without displaying either. Neither may appear. Run `test-restore.ps1` for wizard and secret transport checks.
+4. Check that logs contain no key material. Never share raw logs. Run `test-restore.ps1` for wizard and secret transport checks.
 
 ## Notes for contributors
 

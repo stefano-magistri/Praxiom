@@ -34,6 +34,8 @@ These 1440 × 1000 screenshots show the running application with demo data. Sele
 
 Praxiom includes a Windows installer with machine- and user-bound licence validation, an optional database-restore step, and an application launch option at the end of installation. Choose [activation, request export or a free trial](Setup/README.md#installer-decisions-and-diagnostics). The [historical migration utility](Setup/historical-migration.md) runs separately after licensed installation.
 
+The screenshots below show an earlier installer. Follow the current [wizard instructions](Setup/README.md#installer-decisions-and-diagnostics) for activation, repair and removal.
+
 | Licence verification | Database restore |
 | --- | --- |
 | ![Installer licence validation screen](docs/screenshots/01_installer.png) | ![Installer database restore options](docs/screenshots/02_installer.png) |
@@ -84,7 +86,7 @@ dotnet run --project Praxiom.App
 
 Useful startup flags:
 
-- `--demo`: overwrites the target database with `Demo/app_old.db` for encrypted storage or `Demo/app_unencrypted.db` for unencrypted storage. Use an isolated test directory only.
+- `--demo`: overwrites the target database with `Demo/app_old.db` for encrypted storage or `Demo/app_unencrypted.db` for unencrypted storage. Both fixtures ship in the standard Windows package. Never use demo mode on a customer installation. Use an isolated test directory only.
 - `--online-backup`: runs one online backup and exits
 - `--trial-active`: forces active trial mode
 - `--trial-expired`: forces expired trial mode
@@ -188,7 +190,7 @@ C:\ProgramData\Praxiom\_db_backup
 - Backup retention, debounce windows, and fallback recommendation logic are controlled by `OnlineBackupOptions`.
 - When available, backups are also mirrored to OneDrive under `Praxiom\_db_backup`.
 - `Setup/backup_script.ps1` remains the manual cold-copy fallback path.
-- `Setup/restore_script.ps1` stops the service, restores the selected backup into the active DB path, removes WAL/SHM files, and creates a pre-restore snapshot.
+- `Setup/restore_script.ps1` requires a valid installed licence, verifies a staged backup, stops the service and snapshots existing data before replacement. See [recovery precautions](Setup/README.md#installation-and-recovery).
 
 ## Tests
 
@@ -254,8 +256,8 @@ QA produces `Setup/Output/PraxiomSetup-QA.exe`. For the generic customer install
 4. Installer collects the current Windows user and machine id.
 5. Installer validates both payloads of a provided `license.dat` or preserves an existing key. A fresh trial generates its own key.
 6. Installer writes the encryption key secret into `C:\ProgramData\Praxiom\secrets`.
-7. Installer deploys files, recreates the Windows service, installs Playwright Chromium, and creates the scheduled online-backup task.
-8. If database restore is requested, the restore script runs after install setup completes.
+7. Installer deploys files, creates or updates the Windows service, installs Playwright Chromium, and creates the scheduled online-backup task.
+8. For an explicit restore, Setup runs the restore script and checks service readiness before reporting success.
 
 ## Azure deployment (manual only)
 
@@ -270,7 +272,7 @@ In GitHub Actions, choose the appropriate workflow and verify the source branch 
 - Missing encryption key outside `Development`: verify `C:\ProgramData\Praxiom\secrets\encryption-key.json`.
 - Trial mode unexpectedly active: verify `Authentication:AllowedUsername`, the installed `license.dat`, and the current Windows machine/user match.
 - PDF generation fails on installed environments: verify Chromium exists under `C:\ProgramData\Praxiom\ms-playwright` or rerun Playwright install.
-- Service start failures during install: inspect `Setup\install.log` and Windows event logs collected by the installer diagnostics step.
+- Service start failures during install: check **Mostra dettagli**, the installed `_setup\install.log` if available and Windows Event Viewer.
 - E2E startup failures: build `Praxiom.App` first and ensure Windows identity/registry access is available.
 
 ## Additional project notes
