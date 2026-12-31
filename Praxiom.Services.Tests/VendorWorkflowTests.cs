@@ -102,12 +102,12 @@ public sealed class VendorWorkflowTests(ProvisioningKeys keys) : IClassFixture<P
         {
             foreach (var value in values) prompts.Enqueue(value);
         }
-        Respond("Test", file, new string('0', 64));
+        Respond("Test", file, "VERIFY", new string('0', 64));
         Assert.Throws<OperatorError>(() => console.Execute("create"));
         Assert.Empty(Directory.GetFiles(root.FullName, "*.recovery", SearchOption.AllDirectories));
-        Respond("", "Test", "missing.json", file, "bad", file, hash, "YES");
+        Respond("", "Test", "missing.json", file, "VERIFY", "bad", hash, "YES");
         console.Execute("create");
-        Respond("0", "unknown", "1", file, hash, "YES");
+        Respond("0", "unknown", "1", file, "VERIFY", hash, "YES");
         console.Execute("reissue");
         console.Execute("verify");
         var packages = Directory.GetFiles(root.FullName, "license.dat", SearchOption.AllDirectories)
@@ -125,7 +125,7 @@ public sealed class VendorWorkflowTests(ProvisioningKeys keys) : IClassFixture<P
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         var file = Path.Combine(root.FullName, "request.json");
         var request = Request();
-        Save(file, request);
+        Save(file, request.ForExport());
         var answers = new Queue<string>(["GENERATE QA", "Example", file, "TRUSTED", "NO"]);
         var messages = new List<string>();
         var console = new VendorConsole(root.FullName, true, prompt => { messages.Add(prompt); return answers.Dequeue(); });
@@ -133,16 +133,24 @@ public sealed class VendorWorkflowTests(ProvisioningKeys keys) : IClassFixture<P
         Assert.Throws<OperatorError>(() => console.Execute("create"));
         var bad = Path.Combine(root.FullName, "tampered.json");
         Save(bad, request with { Proof = Convert.ToBase64String(new byte[384]) });
-        foreach (var answer in new[] { "Example", bad, "TRUSTED", "AUTHENTICATED" })
+        foreach (var answer in new[] { "Example", bad })
             answers.Enqueue(answer);
         Assert.Throws<CryptographicException>(() => console.Execute("create"));
         Assert.Empty(Directory.GetFiles(root.FullName, "*.recovery", SearchOption.AllDirectories));
-        Assert.DoesNotContain(messages, m => m.Contains("new customer (new database key)"));
-        foreach (var answer in new[] { "Example", file, "TRUSTED", "AUTHENTICATED", "YES" })
+        Assert.Single(messages, m => m.Contains("new customer (new database key)"));
+        foreach (var answer in new[] { "Example", file, "TRUSTED", "YES" })
             answers.Enqueue(answer);
         console.Execute("create");
         Assert.Contains(messages, m => m.Contains("new customer (new database key)"));
         Assert.Single(Directory.GetFiles(root.FullName, "license.dat", SearchOption.AllDirectories));
+        foreach (var answer in new[] { "1", file, "TRUSTED", "YES" }) answers.Enqueue(answer);
+        console.Execute("reissue");
+        Assert.Empty(answers);
+        Assert.DoesNotContain(messages, m => m.Contains("SHA-256"));
+        var packages = Directory.GetFiles(root.FullName, "license.dat", SearchOption.AllDirectories)
+            .Select(path => Read<LicenseContainer>(path).License).ToArray();
+        Assert.Equal(2, packages.Length);
+        Assert.Single(packages.Select(p => (p.CustomerId, p.DatabaseKeyId)).Distinct());
     }
 
     [Fact]

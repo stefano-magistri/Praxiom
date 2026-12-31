@@ -17,6 +17,7 @@
     },
     {
       "label": "Create Customer Licence",
+      "detail": "Automatic request and proof validation. Confirm trusted delivery or choose independent verification.",
       "type": "process",
       "command": "dotnet",
       "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "create"],
@@ -24,6 +25,7 @@
     },
     {
       "label": "Reissue Customer Licence",
+      "detail": "Automatic request and proof validation. Confirm trusted delivery or choose independent verification.",
       "type": "process",
       "command": "dotnet",
       "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "reissue"],
