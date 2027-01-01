@@ -31,6 +31,6 @@ Run **Verify Customer Recovery Archives** with both volumes mounted. If prompted
 
 ## Simulation build
 
-Run **Build Simulation Installer** once after QA setup. Use the marked `PraxiomSetup-SIMULATION.exe` under the QA profile’s `Installers` folder in fresh Windows Sandboxes only. Keep the matching `PraxiomMigration-SIMULATION.exe` beside it for [historical migration](historical-migration.md). The same installer serves multiple synthetic customers with separate registrations. The username guard alone cannot prove isolation. Never use production data. **Build: Disposable QA Installer** uses unrelated throwaway trust and cannot accept these licences.
+Run **Build Installer — Simulation** once after QA setup. Use the marked `PraxiomSetup-SIMULATION.exe` under the QA profile’s `Installers` folder in fresh Windows Sandboxes only. Keep the matching `PraxiomMigration-SIMULATION.exe` beside it for [historical migration](historical-migration.md). The same installer serves multiple synthetic customers with separate registrations. The username guard alone cannot prove isolation. Never use production data. The disposable QA build (`Setup\build-installer.bat --qa`) uses unrelated throwaway trust and cannot accept these licences.
 
 For build verification without a persistent identity, run `pwsh -NoProfile -File Setup/build-simulation.ps1 -VerifyOnly`. It discards the test keys and installer. Neither simulation mode participates in CI or official releases.
