@@ -248,13 +248,13 @@ Build the published app package:
 .\Praxiom.App\publish.bat
 ```
 
-Build an isolated QA installer for disposable trials.
+Choose a [build mode](Setup/README.md#installer-trust-and-offline-provisioning) for the intended use. No build receives a database encryption key.
 
-```powershell
-.\Setup\build-installer.bat --qa
-```
-
-QA produces `Setup/Output/PraxiomSetup-QA.exe`. For the generic customer installer, follow the [public trust approval and release procedure](Setup/README.md#installer-trust-and-offline-provisioning). Neither build receives a database encryption key.
+| Mode | Installer | Use |
+|---|---|---|
+| Production | `PraxiomSetup.exe` | For customer distribution, use an official GitHub Release or **Build Installer — Production** in VS Code with approved production trust anchors. |
+| Simulation | `PraxiomSetup-SIMULATION.exe` | Run **Build Installer — Simulation** locally on Windows with the reusable QA vendor identity. Test licensing, activation, migration and recovery in disposable Windows Sandboxes with synthetic data only. |
+| Disposable QA | `PraxiomSetup-QA.exe` | CI checks compilation and verifies a non-empty executable without uploading it. For diagnostics run `Setup\build-installer.bat --qa`. Disposable trust anchors cannot validate licences issued by the reusable QA identity. |
 
 1. Publish the app as self-contained `win-x64`.
 2. Publish the license helper.

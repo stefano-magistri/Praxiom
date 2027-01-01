@@ -3,21 +3,31 @@
   "tasks": [
     {
       "label": "Configure Vendor Environment",
+      "detail": "Configure or verify the QA or Production vendor identity, keys and recovery registers.",
       "type": "process",
       "command": "dotnet",
       "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "configure"],
       "problemMatcher": "$msCompile"
     },
     {
-      "label": "Build Simulation Installer",
+      "label": "Build Installer — Simulation",
+      "detail": "Build a Windows Sandbox installer with the reusable QA identity for synthetic licensing, migration and recovery tests.",
       "type": "process",
       "command": "pwsh",
       "args": ["-NoProfile", "-File", "Setup/build-simulation.ps1"],
       "problemMatcher": "$msCompile"
     },
     {
+      "label": "Build Installer — Production",
+      "detail": "Build the Windows customer installer using approved Production public keys.",
+      "type": "process",
+      "command": ".\\Setup\\build-installer.bat",
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
       "label": "Create Customer Licence",
-      "detail": "Automatic request and proof validation. Confirm trusted delivery or choose independent verification.",
+      "detail": "Issue a first customer licence or convert an existing trial using a verified activation request.",
       "type": "process",
       "command": "dotnet",
       "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "create"],
@@ -25,7 +35,7 @@
     },
     {
       "label": "Reissue Customer Licence",
-      "detail": "Automatic request and proof validation. Confirm trusted delivery or choose independent verification.",
+      "detail": "Renew or replace a customer licence while preserving the original database encryption key.",
       "type": "process",
       "command": "dotnet",
       "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "reissue"],
@@ -33,6 +43,7 @@
     },
     {
       "label": "Verify Customer Recovery Archives",
+      "detail": "Verify encrypted customer recovery archives and identify missing or inconsistent backup copies.",
       "type": "process",
       "command": "dotnet",
       "args": ["run", "--project", "Praxiom.LicenseGenerator", "--", "vendor", "verify"],
@@ -40,6 +51,7 @@
     },
     {
       "label": "Restore: Solution",
+      "detail": "Restore NuGet dependencies for all projects in Praxiom.slnx.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -51,6 +63,7 @@
     },
     {
       "label": "Build: Solution",
+      "detail": "Restore and compile the solution in Debug for local development and testing.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -62,22 +75,8 @@
       "dependsOn": "Restore: Solution"
     },
     {
-      "label": "Build: Installer",
-      "type": "process",
-      "command": ".\\Setup\\build-installer.bat",
-      "group": "build",
-      "problemMatcher": "$msCompile"
-    },
-    {
-      "label": "Build: Disposable QA Installer",
-      "type": "process",
-      "command": ".\\Setup\\build-installer.bat",
-      "args": ["--qa"],
-      "group": "build",
-      "problemMatcher": "$msCompile"
-    },
-    {
       "label": "Test: Solution",
+      "detail": "Build and run the full solution test suite on Windows with Playwright Chromium installed.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -90,6 +89,7 @@
     },
     {
       "label": "Test: Unit Only",
+      "detail": "Run solution tests excluding integration, E2E and E2E smoke categories.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -104,6 +104,7 @@
     },
     {
       "label": "Test: Integration Only",
+      "detail": "Run integration tests, including database and PDF checks that require Chromium for PDF rendering.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -118,6 +119,7 @@
     },
     {
       "label": "Test: E2E Only",
+      "detail": "Run the Windows end-to-end suite, including smoke tests, with Playwright Chromium installed.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -132,6 +134,7 @@
     },
     {
       "label": "Test: Release No Integration",
+      "detail": "Run all non-integration tests, including E2E, using an existing Release build.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -148,6 +151,7 @@
     },
     {
       "label": "Verify: Requested Pipeline",
+      "detail": "Restore, build and test in Debug, then run non-integration tests against an existing Release build.",
       "dependsOrder": "sequence",
       "dependsOn": [
         "Restore: Solution",
@@ -158,6 +162,7 @@
     },
     {
       "label": "Run: App Development",
+      "detail": "Start Praxiom locally with the default Development profile.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -174,6 +179,7 @@
     },
     {
       "label": "Run: App Staging",
+      "detail": "Request Staging settings for local checks and verify the active environment at startup.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -190,6 +196,7 @@
     },
     {
       "label": "Run: App Production",
+      "detail": "Request Production settings locally and verify the active environment before using customer data.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -206,6 +213,8 @@
     },
     {
       "label": "Run: App Azure",
+      "hide": true,
+      "detail": "Request Azure settings locally with a workspace-specific HOME directory.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -223,6 +232,8 @@
     },
     {
       "label": "Run: App Azure Demo",
+      "hide": true,
+      "detail": "Request Azure demo mode with demo data and Windows authentication disabled.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -244,6 +255,7 @@
     },
     {
       "label": "Run: Trial Active",
+      "detail": "Request Production settings and force an active trial for local testing.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -262,6 +274,8 @@
     },
     {
       "label": "Run: Trial Active Azure",
+      "hide": true,
+      "detail": "Request Azure settings and force an active trial with a local HOME directory.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -281,6 +295,7 @@
     },
     {
       "label": "Run: Trial Expired",
+      "detail": "Request Production settings and force an expired trial to check access restrictions.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -299,6 +314,8 @@
     },
     {
       "label": "Run: Trial Expired Azure",
+      "hide": true,
+      "detail": "Request Azure settings and force an expired trial with a local HOME directory.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -318,6 +335,7 @@
     },
     {
       "label": "Run: Demo Reset",
+      "detail": "Overwrite the target database with demo data and start Development mode in an isolated test directory only.",
       "type": "process",
       "command": "dotnet",
       "args": [
@@ -336,6 +354,7 @@
     },
     {
       "label": "Run: Online Backup",
+      "detail": "Request Production settings, run one online backup and exit. Verify the target environment first.",
       "type": "process",
       "command": "dotnet",
       "args": [

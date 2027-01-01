@@ -36,6 +36,7 @@
     },
     {
       "name": "App Azure",
+      "presentation": { "hidden": true },
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
@@ -48,6 +49,7 @@
     },
     {
       "name": "App Azure Demo",
+      "presentation": { "hidden": true },
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
@@ -78,6 +80,7 @@
     },
     {
       "name": "Trial Active Azure",
+      "presentation": { "hidden": true },
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",
@@ -107,6 +110,7 @@
     },
     {
       "name": "Trial Expired Azure",
+      "presentation": { "hidden": true },
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "Build: Solution",

@@ -36,7 +36,7 @@ Run `.\Setup\test-restore.ps1` on Windows with Inno Setup 6. It compiles an isol
 
 ### Windows Sandbox checks (including QA-008)
 
-Use [Build Simulation Installer](vendor-quick-start.md#simulation-build) and run `PraxiomSetup-SIMULATION.exe` in a disposable Sandbox. Use synthetic backups and issue the QA licence from the guest request using the matching QA identity.
+Use [Build Installer — Simulation](vendor-quick-start.md#simulation-build) and run `PraxiomSetup-SIMULATION.exe` in a disposable Sandbox. Use synthetic backups and issue the QA licence from the guest request using the matching QA identity.
 
 1. Select a damaged `.dat` file. Double-click **Verifica licenza** and press Enter while verification runs. Expect one validation attempt, a moving activity bar and no available navigation or file controls. Dismiss the error and verify you can change the file and retry.
 2. Retry with the valid licence. Choose restore and select a backup. Go back to the licence page, choose an invalid licence and verify setup blocks advancement. Retry with a valid file and verify the default is **Crea un nuovo database** or **Mantieni il database esistente** and the old backup path is cleared. Go back and select **Prova gratuitamente Praxiom** on a clean system. Verify trial installation skips both restore pages.
@@ -61,19 +61,22 @@ For routine operations use the [vendor quick start](vendor-quick-start.md).
 
 Installer builds require .NET 10, PowerShell 7 and Inno Setup 6. Run from the repository root.
 
-| Purpose | Command | File in `Setup/Output` |
+| Mode | Build from the repository root | Output |
 |---|---|---|
-| Local or PR qualification | `Setup\build-installer.bat --qa` | `PraxiomSetup-QA.exe` |
-| Generic customer build | `Setup\build-installer.bat` | `PraxiomSetup.exe` and `PraxiomMigration-PRODUCTION.exe` |
+| Production | **Build Installer — Production** in VS Code or `Setup\build-installer.bat` with approved production trust anchors | `Setup/Output/PraxiomSetup.exe` and `PraxiomMigration-PRODUCTION.exe` for customer distribution, also available from official GitHub Releases |
+| Simulation | [Build Installer — Simulation](vendor-quick-start.md#simulation-build) locally on Windows after configuring the reusable QA vendor identity | `PraxiomSetup-SIMULATION.exe` and `PraxiomMigration-SIMULATION.exe` in the QA profile’s `Installers` folder |
+| Disposable QA | CI runs `Setup\build-installer.bat --qa`. Run the same command locally for diagnostics. | `Setup/Output/PraxiomSetup-QA.exe` |
 
-Append a numeric version if needed. The corresponding VS Code tasks are **Build: Disposable QA Installer** and **Build: Installer**. Neither prompts for a database key. The QA path generates fresh disposable trust anchors in memory and discards the private halves. **Never distribute QA installers or use them with customer data.** QA trials cannot be recovered using the production recovery key. To exercise licensed installation use a separate synthetic build and offline test issuer with three corresponding test roles.
+Both batch commands accept an optional numeric version. No build prompts for a database key. For licensing, activation, migration and recovery tests, use Simulation in disposable Windows Sandboxes with synthetic data only.
+
+Disposable QA generates fresh trust anchors in memory and discards the private halves. It cannot accept licences issued by the reusable QA identity. Production recovery keys cannot recover disposable QA trials. **Never distribute either test build or use customer data with it.**
 
 #### Production approval and release
 
 1. Obtain explicit approval before generating production keys. On the isolated vendor workstation use an approved RSA key generator to generate two independent RSA key pairs of at least 3072 bits once. Use a signing key for provisioning and an encryption key for recovery. Preserve the separate DIOL1 signing key. Keep all private keys on access-controlled encrypted offline media and verify redundant recovery backups. Never generate production private keys in a build or upload them to GitHub.
 2. Export each public half as a single SubjectPublicKeyInfo PEM (`BEGIN PUBLIC KEY`). For example, on the offline workstation use `openssl pkey -in <protected-private-key> -pubout -out <role>.pub`. Confirm the role and SHA-256 of each public DER export against the vendor record through a separate trusted channel. Test issuance, verification and recovery before approval.
 3. Review and commit only `Setup/Trust/provisioning.pub` and `Setup/Trust/recovery.pub`. A reviewer must establish provenance. Format and key-size checks alone cannot prove approval. Reject test keys or unexpected substitutions. Never replace missing keys with generated defaults.
-4. Run `pwsh -File Setup/installer-trust.ps1` and build from the reviewed commit. After release approval, use the existing numeric version tag convention. Tagged CI requires both tracked files, rejects QA mode and runs the regression gate. The build validates both anchors again, checks them in the bundled helper, and releases `PraxiomSetup.exe` together with the byte-identical copy of its setup helper named `PraxiomMigration-PRODUCTION.exe`. The PR workflow uploads only `PraxiomSetup-QA.exe`. The same customer installer accepts independently issued licences.
+4. Run `pwsh -File Setup/installer-trust.ps1` and build from the reviewed commit. After release approval, use the existing numeric version tag convention. Tagged CI requires both tracked files, rejects QA mode and runs the regression gate. The build validates both anchors again, checks them in the bundled helper, and releases `PraxiomSetup.exe` together with the byte-identical copy of its setup helper named `PraxiomMigration-PRODUCTION.exe`. CI checks that the disposable QA executable exists and is non-empty without uploading it. The same customer installer accepts independently issued licences.
 
 The GitHub Actions secret `PRAXIOM_ENCRYPTION_KEY` is obsolete. Its retirement requires separate approval. The old `PRAXIOM_SETUP_KEY` helper transport and historical database fingerprint gate are retired. Keep the existing development setting local to development. The publish check rejects development settings, nonempty database key settings and unexpected credential or database files. Installed instances use DPAPI. Existing databases and backup keys are unchanged.
 

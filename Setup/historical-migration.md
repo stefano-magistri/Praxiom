@@ -8,8 +8,8 @@ Keep the two executables from a single build together. Copy them to the target m
 
 | Environment | Build and output | Paired files |
 | --- | --- | --- |
-| Windows Sandbox | **Build Simulation Installer** in VS Code, then open `%LOCALAPPDATA%\Praxiom\Vendor\QA\Installers` | `PraxiomSetup-SIMULATION.exe` and `PraxiomMigration-SIMULATION.exe` |
-| Production | **Build: Installer** with the approved trust anchors, then open `Setup\Output` or obtain the matching release pair | `PraxiomSetup.exe` and `PraxiomMigration-PRODUCTION.exe` |
+| Windows Sandbox | **Build Installer — Simulation** in VS Code, then open `%LOCALAPPDATA%\Praxiom\Vendor\QA\Installers` | `PraxiomSetup-SIMULATION.exe` and `PraxiomMigration-SIMULATION.exe` |
+| Production | **Build Installer — Production** with the approved trust anchors, then open `Setup\Output` or obtain the matching release pair | `PraxiomSetup.exe` and `PraxiomMigration-PRODUCTION.exe` |
 
 For a simulation that is already licensed, rebuild using the **same** QA profile and transfer the matching utility. Keep the existing registration and keys. A replacement machine needs a reissued licence. Directly publishing Praxiom.LicenseGenerator omits the installer trust configuration. The old standalone publish and disposable CI build are unsuitable for Customer C.
 

@@ -146,9 +146,10 @@ jobs:
         shell: pwsh
         run: ./Setup/build-installer.bat --qa
 
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PraxiomSetup-QA
-          path: Setup/Output/PraxiomSetup-QA.exe
-          if-no-files-found: error
+      - name: Verify disposable QA installer
+        shell: pwsh
+        run: |
+          $path = 'Setup/Output/PraxiomSetup-QA.exe'
+          if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) {
+            throw "Missing or empty disposable QA installer: $path"
+          }
