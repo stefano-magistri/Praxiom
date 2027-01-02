@@ -23,3 +23,4 @@ For other non-trivial tasks, match reviewers to the affected areas using their r
 - Give each reviewer a distinct question and request evidence with file paths, line numbers and verification limits. Default to read-only review. For authorised edits, assign one owner per file and keep unrelated work out of scope.
 - Wait for delegated reviews. Challenge conflicting claims against source, configuration and test evidence. Consolidate the results against the acceptance criteria, separating verified defects, conditional risks, unresolved questions and recommendations.
 - At consequential decisions or approval gates, explain the impact and pause the affected action until explicit approval covers it. A review or readiness assessment does not authorise execution.
+- Use the minimum number of agents necessary. Delegate only when an agent provides a distinct perspective, independent verification or meaningful parallelism. Prefer a single agent for simple or sequential work.
